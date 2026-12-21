@@ -96,17 +96,27 @@ It looks for the site at `~/blackboardlm`; set `BLACKBOARDLM_SITE` if it is some
 
 ## Install
 
-Already installed on this Mac. To install it again:
+From GitHub, in a terminal:
 
 ```bash
-claude plugin marketplace add ~/blackboardlm-learn
+claude plugin marketplace add smart-dev24/blackboardlm-learn-plugin
 ```
 
 ```bash
 claude plugin install blackboardlm-learn@blackboardlm-learn-local
 ```
 
-Claude Code reads the plugin straight from this folder, so edits here take effect in the next new session. A server that is already running keeps the old code until it turns itself off.
+Then restart Claude Code and run `/blackboardlm-learn:start`. To get a newer version later:
+
+```bash
+claude plugin marketplace update blackboardlm-learn-local
+```
+
+```bash
+claude plugin update blackboardlm-learn@blackboardlm-learn-local
+```
+
+To work on the plugin itself, add a folder on your own computer instead (`claude plugin marketplace add ~/blackboardlm-learn`). Claude Code then reads the plugin straight from that folder, so edits take effect in the next new session. A server that is already running keeps the old code until it turns itself off.
 
 ## Sign-in
 
