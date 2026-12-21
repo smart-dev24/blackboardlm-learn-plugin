@@ -1,0 +1,2248 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlackboardLM</title>
+<link rel="stylesheet" href="/vendor/katex.min.css">
+<!-- The Liquid Glass kit: built by glass/build.mjs. It must come before this page's own styles. -->
+<link rel="stylesheet" href="/vendor/glass.css?v=0.4.14">
+<script src="/vendor/katex.min.js"></script>
+<style>
+  :root {
+    --bg: #000;
+    --sunken: #000;
+    --field: #171717;
+    --bubble: #222;
+    --sheet: #121212;
+    --raised: #1c1c1c;
+    --line: #303030;
+    --text: #fff;
+    --dim: #a8a8a8;
+    --faint: #707070;
+    --accent: #fff;
+    --green: #30d158;
+    --red: #ff6b62;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  /* The app is one screen: only the chat and the question card scroll, never the page. */
+  html, body { height: 100%; overflow: hidden; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15.5px/1.62 var(--sans); -webkit-font-smoothing: antialiased; }
+  /* In the "base" layer, below the glass kit's own classes (glass.css): a glass button keeps its
+     padding and colour. This page's own class rules are outside any layer and still win. */
+  @layer base { button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; } }
+
+  .app { display: flex; height: 100%; }
+  .chat { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; background: radial-gradient(760px 380px at 50% -60px, rgba(255, 255, 255, 0.15), transparent 70%) no-repeat, #000; }
+  .top { position: absolute; z-index: 2; top: 0; left: 0; right: 0; padding: 10px 16px; display: flex; justify-content: space-between; pointer-events: none; }
+  .top glass-btn { pointer-events: auto; }
+
+  .stages { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; font-size: 13.5px; color: var(--faint); white-space: nowrap; }
+  .stage-step { position: relative; padding: 5px 10px; }
+  .stage-step.done { color: var(--dim); }
+  .stage-step.now { color: var(--text); font-weight: 600; }
+  .stage-step.now::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); }
+  .stage-join { font-style: normal; font-size: 13px; color: #555; }
+  @media (max-width: 600px) { .stage-step:not(.now), .stage-join { display: none; } }
+
+  /* The chat fades out under the top bar instead of sliding behind a solid strip. */
+  .scroll { flex: 1; overflow-y: auto; padding: 64px 16px 12px; -webkit-mask-image: linear-gradient(to bottom, transparent 42px, #000 62px); mask-image: linear-gradient(to bottom, transparent 42px, #000 62px); }
+  .column { max-width: 680px; margin: 0 auto; }
+  .item { margin-bottom: 22px; animation: rise .22s ease-out; }
+  #log.settled .item { animation: rise .22s ease-out; }
+  #log:not(.settled) .item { animation: none; }
+  @keyframes rise { from { opacity: 0; transform: translateY(5px); } }
+
+  .greeting { display: none; text-align: center; font-size: 28px; font-weight: 400; margin: 0 0 26px; letter-spacing: -.01em; }
+  /* The bottom padding lifts the centred greeting and input above the middle, leaving room for the list below. */
+  body.empty .chat { justify-content: center; padding-bottom: 24vh; }
+  body.empty .scroll { flex: 0 0 auto; padding: 0 16px; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  body.empty .greeting { display: block; }
+
+  .user { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+  .bubble { max-width: 82%; padding: 9px 15px; background: var(--bubble); border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .meta { font-size: 13px; color: var(--faint); max-width: 82%; text-align: right; }
+
+  .assistant { font-size: 16px; line-height: 1.68; }
+  .assistant p { margin: 0 0 14px; }
+  .assistant > :last-child { margin-bottom: 0; }
+  .assistant h1, .assistant h2, .assistant h3, .assistant h4 { margin: 22px 0 10px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; }
+  .assistant h1 { font-size: 23px; } .assistant h2 { font-size: 20px; } .assistant h3 { font-size: 17.5px; } .assistant h4 { font-size: 16px; }
+  .assistant > :first-child { margin-top: 0; }
+  .assistant ul, .assistant ol { margin: 0 0 14px; padding-left: 24px; }
+  .assistant li { margin: 4px 0; }
+  .assistant li > ul, .assistant li > ol { margin: 4px 0 0; }
+  .assistant strong { font-weight: 600; }
+  .assistant a, .sq a { color: var(--accent); text-underline-offset: 3px; }
+  .assistant blockquote { margin: 0 0 14px; padding: 2px 0 2px 16px; border-left: 2px solid var(--accent); color: var(--dim); }
+  .assistant hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
+  .assistant .tablewrap { overflow-x: auto; margin: 0 0 14px; }
+  .assistant table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+  .assistant th, .assistant td { padding: 7px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+  .assistant th { color: var(--dim); font-weight: 550; }
+  .assistant code, .sq code, .opt code { font: .875em var(--mono); background: var(--field); padding: 1.5px 5px; border-radius: 5px; color: #fff; }
+  .codeblock { margin: 0 0 14px; background: var(--sunken); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .codehead { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; font: 12px var(--mono); color: var(--faint); border-bottom: 1px solid var(--line); }
+  .codehead button { font: 12px var(--sans); color: var(--faint); padding: 2px 7px; border-radius: 6px; }
+  .codehead button:hover { color: var(--text); background: var(--field); }
+  .codeblock pre { margin: 0; padding: 13px 14px; overflow-x: auto; }
+  .codeblock code { font: 13.5px/1.6 var(--mono); background: none; padding: 0; color: var(--text); }
+  .katex { font-size: 1.05em; }
+  .katex-display { margin: 12px 0; overflow-x: auto; overflow-y: hidden; }
+
+  .shimmer { background: linear-gradient(100deg, var(--dim) 30%, var(--text) 50%, var(--dim) 70%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 2.2s linear infinite; }
+  @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+  .spin { display: block; width: 13px; height: 13px; border-radius: 50%; border: 1.6px solid #ffffff22; border-top-color: var(--accent); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .run { background: var(--sunken); border: 1px solid var(--line); border-radius: 12px; font-size: 13.5px; overflow: hidden; }
+  .run.live { border-color: #555; }
+  .runhead { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; text-align: left; color: var(--dim); }
+  .runhead:hover { background: #ffffff06; }
+  .runicon { flex: none; width: 15px; height: 15px; display: grid; place-items: center; color: var(--green); }
+  .runicon svg { width: 14px; height: 14px; }
+  .runtitle { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
+  .runmeta { margin-left: auto; flex: none; font: 12px var(--mono); color: var(--faint); }
+  .chev { flex: none; width: 12px; height: 12px; color: var(--faint); transition: transform .16s; }
+  .chev.open { transform: rotate(90deg); }
+  .trail { position: relative; padding: 2px 12px 10px; animation: rise .16s ease-out; }
+  .trail::before { content: ""; position: absolute; left: 19px; top: 2px; bottom: 16px; width: 1px; background: var(--line); }
+  .rnote { position: relative; padding: 4px 0 4px 26px; color: var(--dim); font-size: 13.5px; }
+  .rstep { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 7px; padding: 4px 0 4px 26px; color: var(--faint); }
+  .ricon { position: absolute; left: 0; top: 5px; width: 15px; height: 17px; display: grid; place-items: center; background: var(--sunken); color: var(--faint); }
+  .ricon svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .rverb { color: var(--dim); font-weight: 500; }
+  .rtarget { min-width: 0; font: 12.5px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
+  .rextra { font-size: 12px; color: var(--faint); }
+  .rstep.going .rverb, .rstep.going .rtarget { color: var(--text); }
+  .rdetail { flex-basis: 100%; font-size: 12.5px; color: var(--faint); }
+  .thinking { display: inline-flex; align-items: center; gap: 9px; }
+
+  .working { min-height: 22px; font-size: 14px; color: var(--faint); }
+  .working.off { visibility: hidden; }
+  body.empty .working { display: none; }
+  .stopped { font-size: 13.5px; color: var(--faint); }
+  /* What comes after the probe: build the course, watch it being written, open it. */
+  .coursecard { margin: 18px 0 6px; padding: 16px 18px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 20px; background: rgba(255, 255, 255, 0.05); display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+  .coursecard[hidden] { display: none; }
+  .coursecard .cctext { flex: 1 1 240px; min-width: 0; }
+  .ccacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .cctext b { display: block; font-weight: 600; }
+  .cctext span { display: block; margin-top: 2px; font-size: 14px; color: var(--dim); }
+  .coursecard.bad .cctext b { color: var(--red); }
+  /* Connect to BlackboardLM: stays at the top of the conversation until this computer is connected. */
+  .connectcard { position: sticky; top: 58px; z-index: 1; margin: 0 0 16px; background: #1c1c1e; }
+  body.empty .connectcard { position: static; text-align: left; }
+  .connectcard code { padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, .12); color: #fff; font-size: 14px; letter-spacing: .1em; }
+  .connectcard.ok .cctext b { color: var(--green); }
+  @keyframes breathe { 50% { opacity: .45; } }
+
+  .past { color: var(--faint); font-size: 14.5px; padding-left: 12px; border-left: 1px solid var(--line); }
+  .past strong { font-weight: 500; }
+  .donecard { background: var(--sheet); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+  .dhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; color: var(--faint); }
+  .badge { font-size: 13px; font-weight: 700; padding: 3px 11px; border-radius: 7px; animation: stamp .36s cubic-bezier(.2,1.7,.4,1); }
+  .badge.correct { background: var(--green); color: #000; }
+  .badge.incorrect { background: var(--red); color: #fff; }
+  .badge.skipped { background: #2a2a2a; color: #d4d4d4; }
+  @keyframes stamp { from { opacity: 0; transform: scale(1.5); } }
+  .dq { margin: 0 0 12px; font-size: 16px; line-height: 1.45; }
+  .dq strong { font-weight: 600; }
+  .dopt { display: flex; align-items: center; gap: 9px; padding: 7px 11px; font-size: 14.5px; line-height: 1.35; color: var(--faint); border-radius: 9px; }
+  .dopt::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #3a3a3a; }
+  .dopt.picked { font-weight: 600; color: #000; background: #fff; }
+  .dopt.picked::before { background: #000; }
+  .dopt.picked.correct { background: var(--green); }
+  .dopt.picked.incorrect { background: var(--red); color: #fff; }
+  .dopt.picked.incorrect::before { background: #fff; }
+  .dsaid { margin: 12px 0 0; padding-top: 11px; border-top: 1px solid var(--line); font-size: 14.5px; line-height: 1.5; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .dmeta { display: block; margin-bottom: 4px; font-size: 12.5px; color: var(--faint); }
+  .tierchip { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: #262626; color: var(--dim); }
+  .tierchip.backbone { background: #fff; color: #000; }
+  .pcount { margin-left: auto; font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .shead .pcount + .hide { margin-left: 8px; }
+  .sfoot .skip + small { margin-left: 8px; }
+  .dopt.answer { color: var(--green); box-shadow: inset 0 0 0 1.5px var(--green); font-weight: 600; }
+  .dopt.answer::before { background: var(--green); }
+  .dexplain { margin: 12px 0 0; padding-top: 11px; border-top: 1px solid var(--line); font-size: 14.5px; line-height: 1.55; color: var(--text); }
+  .dsource { display: block; margin-top: 4px; font-size: 12px; color: var(--faint); }
+  .veil.light { background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,.6) 72%); }
+  .past .was { display: block; font-size: 13px; }
+  .past .was.correct { color: var(--green); }
+  .past .was.incorrect { color: var(--red); }
+
+  .stage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+  body.empty .stage { flex: 0 0 auto; }
+  .veil { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.5), rgba(0,0,0,.82) 58%); opacity: 0; pointer-events: none; transition: opacity .28s ease; z-index: 1; }
+  .veil.on { opacity: 1; }
+  .modal { position: absolute; z-index: 2; left: 0; right: 0; top: 44px; bottom: 4px; padding: 0 16px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+  /* .sheet is the kit's GlassCard (the glass, its rim and its shadow are the kit's). The card
+     itself never scrolls, because its glass would scroll away with it: .sheetbody inside does. */
+  .sheet { pointer-events: auto; display: flex; flex-direction: column; width: 100%; max-width: 680px; max-height: 100%; margin: 0 auto; animation: sheetIn .42s cubic-bezier(.2,1.25,.35,1); }
+  .sheetbody { display: block; min-height: 0; overflow-y: auto; padding: 20px 22px 16px; border-radius: inherit; }
+  .sheet.leaving { animation: sheetOut .16s ease-in forwards; }
+  @keyframes sheetIn { from { opacity: 0; transform: translateY(22px) scale(.985); } }
+  @keyframes sheetOut { to { opacity: 0; transform: translateY(10px) scale(.99); } }
+  .shead { display: flex; align-items: center; gap: 10px; min-height: 22px; margin-bottom: 10px; font-size: 13px; color: var(--faint); }
+  .shead .hide { margin-left: auto; }
+  .verdict { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; font-size: 13px; animation: pop .4s cubic-bezier(.2,1.6,.4,1); }
+  .verdict.correct { color: var(--green); }
+  .verdict.incorrect { color: var(--red); }
+  @keyframes pop { from { opacity: 0; transform: scale(.7); } }
+  .snote { margin: -2px 0 10px; font-size: 14px; line-height: 1.45; color: var(--dim); }
+  .sq { margin: 0 0 16px; font-size: 18px; line-height: 1.42; letter-spacing: -.005em; }
+  .sq strong { font-weight: 600; }
+
+  .opts { display: grid; gap: 6px; margin-bottom: 18px; }
+  .opt { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; line-height: 1.35; background: rgba(255, 255, 255, 0.07); border: 1px solid transparent; border-radius: 14px; animation: optIn .36s cubic-bezier(.2,1,.35,1) backwards; transition: background .14s, border-color .14s, color .14s, opacity .2s, transform .12s; }
+  .opt:hover { background: rgba(255, 255, 255, 0.13); }
+  .opt:active { transform: scale(.992); }
+  @keyframes optIn { from { opacity: 0; transform: translateY(8px); } }
+  .opt .dot { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border: 1.5px solid rgba(255, 255, 255, 0.35); border-radius: 50%; transition: background .16s, border-color .16s, transform .24s cubic-bezier(.3,1.8,.5,1); }
+  .opt svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset .22s ease .04s; }
+  .opt .key { margin-left: auto; font-size: 12px; color: var(--faint); opacity: 0; transition: opacity .12s; }
+  .opt:hover .key { opacity: 1; }
+  .opt.on { background: #fff; border-color: #fff; color: #000; font-weight: 550; }
+  .opt.on .key { color: #555; }
+  .opt.on code { background: #e5e5e5; color: #000; }
+  .opt.on .dot { background: #000; border-color: #000; transform: scale(1.08); }
+  .opt.on svg { stroke-dashoffset: 0; }
+  .opts.chosen .opt:not(.on) { opacity: .55; }
+
+  /* The kit's slider stops at 448px wide (a max-w-md on its wrapper, with no setting to change
+     it). Here it fills the question card like the options above it, so that one cap is lifted.
+     Nothing else about the slider is touched: it measures its own width and draws to fit. */
+  glass-range .max-w-md { max-width: none; }
+  /* How sure: four plain choices in a row. None is chosen until one is tapped, and the chosen
+     one turns white like a picked answer. It steps back when the answer is "I don't know". */
+  .meter { margin-bottom: 14px; transition: opacity .2s; }
+  .meter.off { opacity: .35; pointer-events: none; }
+  .meter.nudge, .opts.nudge { animation: nudge .36s ease; }
+  @keyframes nudge { 25% { transform: translateX(-5px); } 60% { transform: translateX(4px); } }
+  .mhead { font-size: 13.5px; color: var(--dim); margin-bottom: 7px; }
+  .sure { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .sure button { padding: 9px 4px; font-size: 13.5px; line-height: 1.2; color: var(--dim); background: rgba(255, 255, 255, 0.07); border: 1px solid transparent; border-radius: 12px; transition: background .14s, color .14s, transform .12s; }
+  .sure button:hover { background: rgba(255, 255, 255, 0.13); color: #fff; }
+  .sure button:active { transform: scale(.98); }
+  .sure button.on { background: #fff; color: #000; font-weight: 550; }
+  /* The probing depth slider: four stops, green for a light probe through to red for an extreme one.
+     The slider is the kit's; --c is the colour of the stop it is on, which the script sets. */
+  .depth { --c: #eab308; margin: 4px 0 14px; user-select: none; -webkit-user-select: none; }
+  .dhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+  .dhead b { font-size: 22px; font-weight: 650; letter-spacing: -.01em; color: var(--c); }
+  .dhead span { font-size: 13.5px; color: var(--dim); font-variant-numeric: tabular-nums; text-align: right; }
+  /* 25px: how far in from each end the middle of the slider's thumb stops. */
+  .dlabels { position: relative; height: 30px; margin: 0 25px; }
+  .dlabels button { all: unset; position: absolute; top: 0; transform: translateX(-50%); cursor: pointer; padding: 6px 8px; font-size: 13px; color: var(--faint); white-space: nowrap; border-radius: 8px; transition: color .15s; }
+  .dlabels button:first-child { transform: translateX(-25px); padding-left: 0; }
+  .dlabels button:last-child { transform: translateX(calc(-100% + 25px)); padding-right: 0; }
+  @media (hover: hover) { .dlabels button:hover { color: var(--text); } }
+  .dlabels button.on { color: var(--c); font-weight: 600; }
+  .depthgives { margin: 10px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--dim); min-height: 2.9em; }
+  .depthgives.swap, .dhead.swap b, .dhead.swap span { animation: dswap .2s ease-out; }
+  @keyframes dswap { from { opacity: 0; transform: translateY(3px); } }
+  @media (prefers-reduced-motion: reduce) { .depthgives.swap, .dhead.swap b, .dhead.swap span { animation: none; } }
+
+  .ssub { margin: -8px 0 14px; font-size: 14px; color: var(--dim); }
+  .drop { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 26px 16px; color: var(--dim); font-size: 14.5px; border: 1.5px dashed rgba(255, 255, 255, 0.3); border-radius: 16px; background: rgba(255, 255, 255, 0.05); transition: border-color .15s, background .15s, color .15s; }
+  .drop:hover, body.dragging .drop { border-color: var(--accent); background: rgba(255, 255, 255, 0.1); color: var(--text); }
+  .drop svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .drop u { text-decoration-color: var(--accent); text-underline-offset: 3px; }
+  .drop small { color: var(--faint); font-size: 12.5px; }
+  .sheet .sfoot.gap { margin-top: 14px; }
+  .sfoot { display: flex; align-items: center; gap: 12px; }
+  .sfoot small { color: var(--faint); font-size: 12.5px; }
+  .go { margin-left: auto; }
+  body.composer-in-modal .dock { display: none; }
+  body.composer-in-modal .modal { bottom: 18px; }
+  .sheet .composer { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.12); margin-top: 2px; }
+  .sheet .composer:focus-within { border-color: var(--accent); }
+  .sheet textarea { min-height: 50px; }
+  .sheet #attach { visibility: hidden; }
+  .sheet .hint { margin-bottom: -6px; min-height: 0; }
+  /* Covers a window that is not live: an older window that stepped aside for a newer one, or
+     one whose server has stopped. It says why and offers one button. */
+  .away { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0, 0, 0, .9); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .away[hidden] { display: none; }
+  .awaybox { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 420px; text-align: center; }
+  .awaybox b { font-size: 18px; font-weight: 600; }
+  .awaybox span { color: var(--dim); font-size: 14.5px; line-height: 1.45; margin-bottom: 8px; }
+  .awaybox code { padding: 2px 6px; border-radius: 6px; background: rgba(255, 255, 255, .1); color: #fff; font-size: 13px; }
+  .pill { position: absolute; z-index: 2; left: 50%; bottom: 8px; transform: translateX(-50%); animation: sheetIn .3s ease; }
+  .error { color: var(--red); font-size: 14px; }
+
+  .dock { padding: 8px 16px 18px; }
+  body.empty .dock { padding-top: 0; }
+  .composer { background: #1c1c1e; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 22px; padding: 10px 10px 10px 14px; }
+  .composer:focus-within { border-color: rgba(255, 255, 255, 0.3); }
+  .tiles { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px -4px; }
+  .tiles[hidden] { display: none; }
+  .sheet .tiles { margin: 12px 0 0; }
+  .tile { position: relative; display: flex; align-items: center; gap: 10px; width: 250px; max-width: 100%; padding: 8px 30px 8px 8px; background: var(--bubble); border-radius: 12px; overflow: hidden; animation: rise .18s ease-out; }
+  .ext { flex: none; width: 34px; height: 34px; display: grid; place-items: center; background: #333; border-radius: 8px; font-size: 10px; font-weight: 600; letter-spacing: .04em; color: var(--dim); }
+  .info { min-width: 0; line-height: 1.3; }
+  .info b { display: block; font-weight: 450; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .info small { display: block; font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile.failed small { color: var(--red); }
+  .x { position: absolute; top: 7px; right: 7px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; color: var(--faint); font-size: 15px; line-height: 1; }
+  .x:hover { color: var(--text); background: #333; }
+  .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--text); transition: width .15s linear; }
+  .sent { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 82%; }
+  .sent span { font-size: 13px; color: var(--dim); background: var(--bubble); padding: 4px 10px; border-radius: 9px; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  textarea { display: block; width: 100%; max-height: 200px; padding: 2px 0; background: transparent; color: var(--text); border: 0; outline: 0; resize: none; font: inherit; }
+  textarea::placeholder { color: var(--faint); }
+  .tools { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+  .right { display: flex; gap: 8px; align-items: center; }
+  /* Dictation: while recording, the message box is swapped for a strip of moving bars. */
+  .rec { display: none; align-items: center; gap: 10px; min-height: 36px; }
+  .composer.recording .rec { display: flex; }
+  .composer.recording textarea, .composer.recording .tools { display: none; }
+  .rec #recWave { flex: 1; min-width: 0; height: 32px; }
+  .rec time { flex: none; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .rec.wait #recWave { opacity: .35; }
+  .rec.wait glass-btn { pointer-events: none; }
+  .hint { min-height: 18px; margin: 5px 4px 0; font-size: 12.5px; color: var(--faint); text-align: center; }
+  .hint.warn { color: var(--red); }
+
+  /* On the home screen the list hangs below the composer without taking part
+     in the vertical centring, so the input bar stays in the middle. */
+  body.empty .dock .column { position: relative; }
+  .history { display: none; }
+  body.empty .history:not([hidden]) { display: block; position: absolute; top: 100%; left: 0; right: 0; margin-top: 22px; }
+  /* Only the rows scroll, in a fixed height that ends above the bottom edge, so Show all always stays in view.
+     The height assumes the centred block sits where body.empty .chat puts it: the list starts near 38vh + 104px. */
+  .hlist { max-height: max(94px, calc(62vh - 190px)); overflow-y: auto; }
+  .hlist.fades { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
+  .history h2 { margin: 0 0 4px 12px; font-size: 13px; font-weight: 600; color: var(--dim); }
+  .hrow { display: flex; align-items: baseline; gap: 16px; width: 100%; padding: 11px 12px; border-top: 1px solid #1f1f1f; text-align: left; }
+  .hrow:first-child { border-top-color: transparent; }
+  .hrow:hover, .hrow:focus-visible { background: var(--field); border-radius: 10px; border-top-color: transparent; outline: none; }
+  .hrow:hover + .hrow { border-top-color: transparent; }
+  .hrow:disabled { opacity: .5; cursor: progress; }
+  .htitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
+  .hmeta { flex: none; font-size: 12.5px; color: var(--faint); }
+  .hstage { color: var(--dim); }
+  .hstage.done { color: var(--green); }
+  .hmore { margin: 6px 0 0 12px; font-size: 13px; color: var(--faint); }
+  .hmore:hover { color: var(--text); }
+  @media (max-width: 600px) { .hmeta .hdetail { display: none; } }
+
+  .panel { position: relative; width: var(--panel-width, min(58vw, 1100px)); flex: none; animation: panelIn .34s cubic-bezier(.2,1,.35,1); background: var(--sunken); border-left: 1px solid var(--line);  }
+  .panel[hidden] { display: none; }
+  .grip { position: absolute; z-index: 2; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; }
+  .grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .15s; }
+  .grip:hover::after, .grip.on::after { background: var(--dim); }
+  @keyframes panelIn { from { opacity: 0; transform: translateX(26px); } }
+  .maphud { position: absolute; z-index: 1; top: 14px; left: 16px; right: 144px; font-size: 12.5px; color: var(--faint); pointer-events: none; }
+  .maphud b { display: block; margin-bottom: 2px; font-size: 14px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panelx { position: absolute; z-index: 1; top: 10px; right: 12px; }
+  .mapkey { position: absolute; z-index: 1; left: 16px; right: 16px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--dim); pointer-events: none; }
+  .mapkey span { display: inline-flex; align-items: center; gap: 6px; }
+  .mapkey i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+  .mapkey i.ringkey { width: 11px; height: 11px; background: none; border: 1.5px solid rgba(255, 255, 255, 0.6); }
+  .hudcount { display: inline-flex; align-items: center; gap: 5px; margin-left: 12px; }
+  .hudcount i { width: 8px; height: 8px; border-radius: 50%; }
+  .hudcount i.known { background: var(--green); }
+  .hudcount i.partial { background: #eab308; }
+  .hudcount i.unknown { background: var(--red); }
+  /* The map in parts (drawn by drawParts): the big picture first, then one part's ideas. */
+  .parts { position: absolute; z-index: 1; top: 64px; left: 0; right: 0; bottom: 34px; display: flex; flex-direction: column; padding: 0 16px; }
+  .parts[hidden] { display: none; }
+  .pintro { margin: 0 0 14px; font-size: 13px; color: var(--faint); }
+  .pscroll { flex: 1; min-height: 0; overflow: auto; margin: 0 -16px; padding: 8px 16px 16px; }
+  .pstage { position: relative; }
+  .parrows, .plinks { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .plinks .phit { pointer-events: stroke; cursor: pointer; }
+  .plink { transition: opacity .2s; }
+  .plink.dim { opacity: .12; }
+  .pcard { position: absolute; cursor: pointer; border-radius: 20px; transition: transform .25s cubic-bezier(.2,1,.35,1); outline: none; }
+  .pcard:hover, .pcard:focus-visible { transform: translateY(-3px); }
+  .pcard:focus-visible .pglass { box-shadow: 0 0 0 2px #fff; }
+  .pglass { height: 100%; border-radius: 20px; }
+  .pcardbody { height: 100%; padding: 15px 17px 14px; display: flex; flex-direction: column; gap: 7px; }
+  .pcard h3, .phead h3 { margin: 0; display: flex; align-items: baseline; gap: 9px; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--text); }
+  .pnum { flex: none; color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .pwhere { margin-left: auto; flex: none; font-size: 12px; font-weight: 400; color: var(--faint); white-space: nowrap; }
+  .psentence { flex: 1; margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .pfoot { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--faint); }
+  .pfoot > span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .popen { margin-left: auto; flex: none; color: var(--dim); }
+  .pbar { flex: 1; display: flex; gap: 2px; height: 6px; }
+  .pbar i { border-radius: 3px; min-width: 4px; }
+  .pbar i.known { background: var(--green); }
+  .pbar i.partial { background: #eab308; }
+  .pbar i.unknown { background: var(--red); }
+  .pbar i.untested { background: rgba(255, 255, 255, 0.16); }
+  .phead { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 6px; }
+  .phead > div { flex: 1; min-width: 0; }
+  .phead p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--dim); }
+  .pnode { position: absolute; width: max-content; transform: translate(-50%, -50%); padding: 7px 13px; border-radius: 13px; font-size: 13px; line-height: 1.3; text-align: center; color: var(--text); background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 22px rgba(0, 0, 0, 0.45); -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); transition: background .15s, border-color .15s, opacity .2s; }
+  .pnode:hover { background: rgba(255, 255, 255, 0.13); }
+  .pnode.core { font-weight: 600; }
+  .pnode.keystone { outline: 1.5px solid rgba(255, 255, 255, 0.45); outline-offset: 3px; }
+  .pnode.known { background: rgba(48, 209, 88, 0.15); border-color: rgba(48, 209, 88, 0.65); }
+  .pnode.partial { background: rgba(234, 179, 8, 0.14); border-color: rgba(234, 179, 8, 0.6); }
+  .pnode.unknown { background: rgba(255, 107, 98, 0.15); border-color: rgba(255, 107, 98, 0.65); }
+  .pnode.sel { border-color: #fff; border-style: solid; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 3px rgba(255, 255, 255, 0.14), 0 8px 22px rgba(0, 0, 0, 0.45); }
+  .pnode.dim { opacity: .3; }
+  @keyframes pNodeIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.92); } }
+  @keyframes pCardIn { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes pPulse { 40% { box-shadow: 0 0 0 7px rgba(255, 255, 255, 0.16); } }
+  .pnode.enter { animation: pNodeIn .4s cubic-bezier(.2,1,.35,1) both; }
+  .pcard.enter { animation: pCardIn .45s cubic-bezier(.2,1,.35,1) both; }
+  .pnode.pulse, .pcard.pulse .pglass { animation: pPulse 1.1s ease 2; }
+  .pchips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0 2px; font-size: 12px; color: var(--faint); }
+  .pchips:empty { display: none; }
+  .pdetail { padding: 8px 0 4px; }
+  .pdglass { border-radius: 18px; }
+  .pdbody { display: block; padding: 12px 16px; max-height: 24vh; overflow: auto; font-size: 13.5px; line-height: 1.5; color: var(--dim); }
+  .pdbody p { margin: 4px 0 0; }
+  .pdtitle { display: flex; align-items: baseline; gap: 10px; }
+  .pdtitle b { color: var(--text); font-weight: 600; }
+  .pdtitle span { margin-left: auto; font-size: 12px; color: var(--faint); white-space: nowrap; }
+  .pdstate { font-size: 13px; }
+  .pdstate.known { color: var(--green); }
+  .pdstate.partial { color: #facc15; }
+  .pdstate.unknown { color: var(--red); }
+  .pdbody ul { margin: 8px 0 0; padding: 0; list-style: none; }
+  .pdbody li { position: relative; padding-left: 16px; margin-top: 3px; font-size: 13px; }
+  .pdbody li i { position: absolute; left: 0; top: .62em; width: 9px; height: 2px; border-radius: 1px; }
+  .pdbody li span { color: var(--faint); }
+  .pdbody li em { display: block; font-style: normal; color: #fca5a5; }
+  .pkind { font-weight: 500; }
+  .pdhint { color: var(--faint); }
+  .maphud { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 760px) { .parts { bottom: 58px; } }
+  @media (prefers-reduced-motion: reduce) { .pnode, .pcard, .pnode.enter, .pcard.enter, .pnode.pulse, .pcard.pulse .pglass { animation: none !important; transition: none; } }
+
+  body.dragging .composer { border-color: var(--accent); }
+
+  @media (max-width: 760px) {
+    .panel { position: fixed; inset: 0; width: 100%; z-index: 3; }
+    .grip { display: none; }
+    .bubble, .meta { max-width: 92%; }
+    .top .panelclose { z-index: 4; }
+  }
+  @media (prefers-reduced-motion: reduce) { .working, .item, .tile, .sheet, .opt, .verdict, .knob, .meter, .pill, .shimmer, .panel, .trail { animation: none !important; } .shimmer { color: var(--dim); background: none; } .fill, .knob { transition: none; }
+     .chev, .bar { transition: none; } }
+</style>
+</head>
+<body class="empty">
+<div class="app">
+  <main class="chat">
+    <div class="top">
+      <glass-btn id="new" size="sm" tone="quiet" icon="back" icon-at="start" label="Home" hidden></glass-btn>
+      <nav class="stages" id="stages" aria-label="Progress"></nav>
+      <glass-btn id="mapToggle" size="sm" tone="quiet" label="Map" hidden></glass-btn>
+    </div>
+    <div class="stage">
+    <div class="scroll" id="scroll">
+      <div class="column">
+        <h1 class="greeting" id="greeting">What do you want to learn?</h1>
+        <div class="coursecard connectcard" id="connectCard" hidden></div>
+        <div id="log"></div>
+        <div class="coursecard" id="courseCard" hidden></div>
+        <div class="working off" id="working"><span class="thinking"><i class="spin"></i><span class="shimmer">Thinking</span><span class="runmeta" id="elapsed"></span></span></div>
+      </div>
+    </div>
+    <div class="veil" id="veil"></div>
+    <div class="modal" id="modal"></div>
+    <glass-btn class="pill" id="pill" tone="clear" tint="0.4" label="Answer the question" hidden></glass-btn>
+    <div class="away" id="away" hidden>
+      <div class="awaybox"><b id="awayTitle"></b><span id="awayText"></span><glass-btn id="resume" tone="white" label="Use this window"></glass-btn></div>
+    </div>
+    </div>
+    <div class="dock">
+      <div class="column">
+        <div class="composer">
+          <div class="tiles" id="tiles" hidden></div>
+          <textarea id="input" rows="1" placeholder="A topic, or attach your notes"></textarea>
+          <div class="rec" id="rec">
+            <glass-btn id="recCancel" size="sm" tone="grey" icon="close" title="Cancel" aria-label="Cancel dictation"></glass-btn>
+            <canvas id="recWave" aria-hidden="true"></canvas>
+            <time id="recTime" aria-live="off">0:00</time>
+            <glass-btn id="recDone" size="sm" tone="white" icon="check" title="Done" aria-label="Finish dictation"></glass-btn>
+          </div>
+          <div class="tools">
+            <glass-btn id="attach" size="sm" tone="quiet" icon="plus" title="Attach files" aria-label="Attach files"></glass-btn>
+            <div class="right">
+              <glass-btn id="mic" size="sm" tone="quiet" icon="mic" title="Dictate" aria-label="Dictate"></glass-btn>
+              <glass-btn id="send" size="sm" tone="white" icon="send" title="Send" aria-label="Send" disabled></glass-btn>
+            </div>
+          </div>
+        </div>
+        <p class="hint" id="hint"></p>
+        <section class="history" id="history" hidden aria-label="Recent sessions"></section>
+      </div>
+    </div>
+    <input type="file" id="files" multiple hidden>
+  </main>
+  <aside class="panel" id="panel" hidden aria-label="Knowledge map">
+    <div class="grip" id="grip" title="Drag to resize the map"></div>
+    <div class="maphud" id="maphud"></div>
+    <glass-btn class="panelx" id="panelx" size="sm" tone="quiet" icon="close" title="Close map" aria-label="Close map"></glass-btn>
+    <div class="parts" id="parts" hidden></div>
+    <div class="mapkey" id="mapkey"></div>
+  </aside>
+</div>
+
+<!-- Defines <glass-btn>, <glass-card>, <glass-tabs> and <glass-range>. Loaded here, after the
+     markup, so each tag is complete when it is first drawn. -->
+<script src="/vendor/glass.js?v=0.4.14"></script>
+<script>
+const DONT_KNOW = "I don't know"
+const FADES = ['', '', '']
+const END = ''
+const FADE_LEVELS = [0.8, 0.55, 0.3]
+const $ = id => document.getElementById(id)
+const log = $('log'), scroller = $('scroll'), input = $('input')
+
+let state = { items: [], busy: false, stopping: false, mapVersion: 0 }
+let draft = { cardId: null, pick: null, confidence: null }
+let uploads = []
+let dictation = null
+let stick = true
+let lastTextLength = 0
+let lastTextAt = 0
+let isFirstState = true
+let history = []
+let isHistoryOpen = false
+let pendingOpen = null
+const toggled = new Map()
+const nodes = new Map()
+const shown = new Map()
+
+const esc = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+// A request that gets no answer gives up after a minute and counts as failed, so the window
+// can say "that did not send" instead of waiting for ever.
+const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}), signal: AbortSignal.timeout(60_000) })
+  .catch(() => ({ ok: false, status: 0, json: async () => ({}) }))
+
+// "Connect to BlackboardLM": opens the site's Connect page, where the learner (signed in there)
+// approves this computer. The tab is opened at once, while this is still a click, because a
+// browser blocks a page that opens later; it is pointed at the right address a moment after.
+document.addEventListener('click', async event => {
+  const button = event.target.closest?.('[data-connect]')
+  if (!button || button.disabled) return
+  button.disabled = true
+  const tab = window.open('about:blank', '_blank')
+  const response = await post('/connect')
+  const { url } = await response.json().catch(() => ({}))
+  button.disabled = false
+  if (!response.ok || !url) {
+    tab?.close()
+    return say(response.status === 404
+      ? 'This window is running an older version. Close it and run /blackboardlm-learn:start again.'
+      : 'That did not go through. Try again.', true)
+  }
+  if (tab) tab.location.replace(url)
+  else window.location.assign(url)
+})
+
+// The buttons on the course card: build it, or send again one that is already written.
+document.addEventListener('click', event => {
+  const button = event.target.closest?.('[data-course]')
+  if (!button || button.disabled) return
+  // A button that throws work away asks once more: the first click only arms it.
+  if (button.dataset.sure && !button.classList.contains('armed')) {
+    const label = button.label
+    button.classList.add('armed')
+    button.label = button.dataset.sure
+    setTimeout(() => { button.classList.remove('armed'); button.label = label }, 4000)
+    return
+  }
+  button.disabled = true
+  // A click that the program behind this window cannot handle must never fail silently.
+  post(`/${button.dataset.course}`)
+    .then(response => {
+      if (response.status === 404) throw new Error('old')
+      if (!response.ok && response.status !== 409) throw new Error('failed')
+    })
+    .catch(error => {
+      button.disabled = false
+      say(error.message === 'old'
+        ? 'This window is running an older version. Close it, stop the old one, and run /blackboardlm-learn:start again.'
+        : 'That did not go through. Try again.', true)
+    })
+})
+
+const STASH_OPEN = ''
+const STASH_CLOSE = ''
+const LIST = /^(\s*)([-*+]|\d+\.)\s+/
+
+function renderMath(tex, displayMode) {
+  if (!window.katex) return esc(tex)
+  return katex.renderToString(tex, { displayMode, throwOnError: false, strict: 'ignore', trust: false })
+}
+
+// Everything is escaped before any markup is added, so text from a PDF or web
+// page can never become live HTML on this page.
+function inline(text) {
+  const stash = []
+  const keep = html => { stash.push(html); return `${STASH_OPEN}${stash.length - 1}${STASH_CLOSE}` }
+  const safe = esc(
+    text
+      .replace(/`([^`\n]+)`/g, (_, code) => keep(`<code>${esc(code)}</code>`))
+      .replace(/\$\$([^$]+)\$\$/g, (_, tex) => keep(renderMath(tex, true)))
+      .replace(/\\\((.+?)\\\)/g, (_, tex) => keep(renderMath(tex, false)))
+      .replace(/(^|[^\\\w$])\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g, (_, before, tex) => before + keep(renderMath(tex, false))),
+  )
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+    .replace(/~~(.+?)~~/g, '<del>$1</del>')
+    .replace(/\[([^\]]+)\]\((https?:[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+  return safe.replace(new RegExp(`${STASH_OPEN}(\\d+)${STASH_CLOSE}`, 'g'), (_, i) => stash[Number(i)])
+}
+
+function parseList(lines, start) {
+  const first = lines[start].match(LIST)
+  const indent = first[1].length
+  const isOrdered = /\d/.test(first[2])
+  const items = []
+  let i = start
+  while (i < lines.length) {
+    const match = lines[i].match(LIST)
+    if (!match) {
+      if (items.length && /^\s+\S/.test(lines[i])) { items[items.length - 1] += ` ${inline(lines[i].trim())}`; i += 1; continue }
+      break
+    }
+    if (match[1].length < indent) break
+    if (match[1].length > indent) { const [html, next] = parseList(lines, i); items[items.length - 1] += html; i = next; continue }
+    if (/\d/.test(match[2]) !== isOrdered) break
+    items.push(inline(lines[i].slice(match[0].length)))
+    i += 1
+  }
+  const tag = isOrdered ? 'ol' : 'ul'
+  return [`<${tag}>${items.map(item => `<li>${item}</li>`).join('')}</${tag}>`, i]
+}
+
+const tableCells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim())
+
+function markdown(text) {
+  const lines = text.split('\n')
+  const out = []
+  const startsBlock = line => /^\s*(```|#{1,4}\s|>|\$\$|---+\s*$)/.test(line) || LIST.test(line)
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]
+    if (!line.trim()) { i += 1; continue }
+    const fence = line.match(/^\s*```(\S*)/)
+    if (fence) {
+      const code = []
+      i += 1
+      while (i < lines.length && !/^\s*```/.test(lines[i])) { code.push(lines[i]); i += 1 }
+      i += 1
+      out.push(`<div class="codeblock"><div class="codehead"><span>${esc(fence[1] || 'text')}</span><button data-copy>Copy</button></div><pre><code>${esc(code.join('\n'))}</code></pre></div>`)
+      continue
+    }
+    if (line.trim().startsWith('$$') && !/\$\$.+\$\$\s*$/.test(line.trim())) {
+      const tex = [line.trim().slice(2)]
+      i += 1
+      while (i < lines.length && !lines[i].includes('$$')) { tex.push(lines[i]); i += 1 }
+      if (i < lines.length) tex.push(lines[i].replace('$$', ''))
+      i += 1
+      out.push(renderMath(tex.join('\n'), true))
+      continue
+    }
+    const heading = line.match(/^\s*(#{1,4})\s+(.*)$/)
+    if (heading) { out.push(`<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`); i += 1; continue }
+    if (/^\s*---+\s*$/.test(line)) { out.push('<hr>'); i += 1; continue }
+    if (/^\s*>/.test(line)) {
+      const quote = []
+      while (i < lines.length && /^\s*>/.test(lines[i])) { quote.push(lines[i].replace(/^\s*>\s?/, '')); i += 1 }
+      out.push(`<blockquote>${markdown(quote.join('\n'))}</blockquote>`)
+      continue
+    }
+    if (line.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/.test(lines[i + 1]) && lines[i + 1].includes('-')) {
+      const head = tableCells(line).map(cell => `<th>${inline(cell)}</th>`).join('')
+      const rows = []
+      i += 2
+      while (i < lines.length && lines[i].includes('|')) { rows.push(`<tr>${tableCells(lines[i]).map(cell => `<td>${inline(cell)}</td>`).join('')}</tr>`); i += 1 }
+      out.push(`<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`)
+      continue
+    }
+    if (LIST.test(line)) { const [html, next] = parseList(lines, i); out.push(html); i = next; continue }
+    const paragraph = []
+    while (i < lines.length && lines[i].trim() && !startsBlock(lines[i])) { paragraph.push(inline(lines[i])); i += 1 }
+    if (paragraph.length) out.push(`<p>${paragraph.join('<br>')}</p>`)
+    else { out.push(`<p>${inline(line)}</p>`); i += 1 }
+  }
+  return out.join('')
+}
+
+// Half-revealed text can stop inside **bold**, a code fence or an equation.
+// Close or hold those back so raw markers never flash on screen.
+function closeOpen(text) {
+  let out = text
+  if ((out.match(/```/g) ?? []).length % 2) return `${out}\n\`\`\``
+  if ((out.match(/\$\$/g) ?? []).length % 2) return out.slice(0, out.lastIndexOf('$$')).trimEnd()
+  const math = out.match(/(^|[^\\\w$])\$(?!\s)[^$\n]*$/)
+  if (math) out = out.slice(0, math.index + math[1].length).trimEnd()
+  if ((out.match(/\*\*/g) ?? []).length % 2) out += '**'
+  else if (/(^|[^*])\*$/.test(out)) out = out.slice(0, -1)
+  else if ((out.replace(/\*\*/g, '').match(/\*/g) ?? []).length % 2) out += '*'
+  if ((out.replace(/```/g, '').match(/`/g) ?? []).length % 2) out += '`'
+  return out
+}
+
+// The newest three words fade up, so text arrives softly instead of popping in.
+function liveMarkdown(text) {
+  const tail = text.match(/(\S+)(\s+)(\S+)(\s+)(\S+)$/)
+  if (!tail || /[*`#$|\\]|(^|\s)-(\s|$)|\d\./.test(tail[0])) return markdown(closeOpen(text))
+  const head = text.slice(0, tail.index)
+  const marked = `${head}${FADES[0]}${tail[1]}${END}${tail[2]}${FADES[1]}${tail[3]}${END}${tail[4]}${FADES[2]}${tail[5]}${END}`
+  let html = markdown(closeOpen(marked)).replaceAll(END, '</span>')
+  FADES.forEach((mark, i) => { html = html.replaceAll(mark, `<span style="opacity:${FADE_LEVELS[i]}">`) })
+  return html
+}
+
+const STAGE_SETS = {
+  course: [['scope', 'Scope'], ['probe', 'Probe'], ['lesson', 'Create Lesson']],
+  practice: [['scope', 'Scope'], ['build', 'Build'], ['practice', 'Practice']],
+}
+let chosenMode = 'course'
+const currentMode = () => (state.items.length ? state.mode ?? 'course' : chosenMode)
+
+function drawStages() {
+  const stages = STAGE_SETS[currentMode()]
+  const current = stages.findIndex(([id]) => id === (state.stage ?? 'scope'))
+  $('stages').innerHTML = stages.map(([, label], i) => {
+    const status = i < current ? 'done' : i === current ? 'now' : ''
+    return `${i ? '<i class="stage-join">›</i>' : ''}<span class="stage-step ${status}" ${i === current ? 'aria-current="step"' : ''}>${label}</span>`
+  }).join('')
+}
+
+function secondsSince(ms) { return Math.max(0, Math.round((Date.now() - ms) / 1000)) }
+
+function extensionOf(name) {
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? name.slice(dot + 1, dot + 5).toUpperCase() : 'FILE'
+}
+
+function sizeText(bytes) {
+  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(bytes >= 1e7 ? 0 : 1)} MB`
+  return `${Math.max(1, Math.round(bytes / 1e3))} KB`
+}
+
+function drawUser(item) {
+  const under = item.answer ? esc([item.answer.pick, item.answer.confidence].filter(Boolean).join(' · ')) : ''
+  return `<div class="user">
+    ${item.files.length ? `<div class="sent">${item.files.map(name => `<span>${esc(name)}</span>`).join('')}</div>` : ''}
+    ${item.text ? `<div class="bubble">${esc(item.text)}</div>` : ''}
+    ${under ? `<div class="meta">${under}</div>` : ''}
+  </div>`
+}
+
+const ICONS = {
+  Read: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  Search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>',
+  Open: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.500 5.600 12 3"/>',
+  Write: '<path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/>',
+  Edit: '<path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/>',
+  Agent: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="4"/>',
+}
+const icon = verb => `<svg viewBox="0 0 24 24">${ICONS[verb] ?? ICONS.Agent}</svg>`
+const CHEVRON = open => `<svg class="chev ${open ? 'open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>`
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>'
+
+function duration(seconds) {
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+}
+
+function stepCounts(steps) {
+  const names = { Read: 'read', Search: 'search', Open: 'page', Write: 'file written', Edit: 'edit', Agent: 'agent' }
+  const plural = { read: 'reads', search: 'searches', page: 'pages', 'file written': 'files written', edit: 'edits', agent: 'agents' }
+  const tally = new Map()
+  for (const step of steps) tally.set(step.verb, (tally.get(step.verb) ?? 0) + 1)
+  return [...tally].map(([verb, count]) => {
+    const name = names[verb] ?? verb.toLowerCase()
+    return `${count} ${count > 1 ? (plural[name] ?? name) : name}`
+  }).join(' · ')
+}
+
+function drawRow(step) {
+  if (step.note) return `<div class="rnote">${esc(step.note)}</div>`
+  return `<div class="rstep ${step.done ? '' : 'going'}">
+    <span class="ricon">${step.done ? icon(step.verb) : '<i class="spin"></i>'}</span>
+    <span class="rverb">${esc(step.verb)}</span>
+    ${step.target ? `<span class="rtarget">${esc(step.target)}</span>` : ''}
+    ${step.extra ? `<span class="rextra">${esc(step.extra)}</span>` : ''}
+    ${step.detail && !step.done ? `<span class="rdetail">${esc(step.detail)}</span>` : ''}
+  </div>`
+}
+
+function drawActivity(item) {
+  const running = item.endedAt === null
+  const isOpen = toggled.get(item.id) ?? running
+  const tools = item.steps.filter(step => !step.note)
+  const lastNote = [...item.steps].reverse().find(step => step.note)?.note
+  const seconds = Math.round(((item.endedAt ?? Date.now()) - item.startedAt) / 1000)
+  const title = running ? esc(lastNote ?? 'Working') : `Worked for ${duration(seconds)}`
+  // The clock is filled in separately so the spinner never restarts.
+  const meta = running ? `<span class="runmeta" data-since="${item.startedAt}"></span>` : `<span class="runmeta">${esc(stepCounts(tools))}</span>`
+  return `<div class="run ${running ? 'live' : ''}">
+    <button class="runhead" data-fold="${item.id}">
+      <span class="runicon">${running ? '<i class="spin"></i>' : CHECK}</span>
+      <span class="runtitle ${running ? 'shimmer' : ''}">${title}</span>
+      ${meta}${CHEVRON(isOpen)}
+    </button>
+    ${isOpen ? `<div class="trail">${item.steps.filter(step => !(running && step.note === lastNote)).map(drawRow).join('')}</div>` : ''}
+  </div>`
+}
+
+function tickClocks() {
+  for (const el of log.querySelectorAll('[data-since]')) el.textContent = duration(secondsSince(Number(el.dataset.since)))
+}
+
+function drawPracticePast(item) {
+  const pick = item.response?.pick
+  const rows = item.options.map(option => {
+    const mark = option === pick ? `picked ${item.result}` : item.result === 'incorrect' && option === item.correct ? 'answer' : ''
+    return `<div class="dopt ${mark}"><span>${inline(option)}</span></div>`
+  }).join('')
+  const label = { correct: 'Correct', incorrect: 'Incorrect', skipped: 'Skipped' }[item.result]
+  const explain = item.explain ? `<div class="dexplain">${inline(item.explain)}${item.source ? `<span class="dsource">${esc(item.source)}</span>` : ''}</div>` : ''
+  const said = item.response?.reasoning ? `<div class="dsaid">${esc(item.response.reasoning)}</div>` : ''
+  return `<div class="donecard"><div class="dhead"><span>Question ${item.number} <span class="tierchip ${item.tier}">${item.tier === 'detail' ? 'Detail' : 'Backbone'}</span></span><span class="badge ${item.result}">${label}</span></div><p class="dq">${inline(item.question)}</p>${rows}${said}${explain}</div>`
+}
+
+function drawPast(item) {
+  if (item.isPractice) return drawPracticePast(item)
+  if (item.isUpload) return `<div class="past">${item.sources?.length ? `Source material: ${esc(item.sources.join(', '))}` : 'No source material'}</div>`
+  if (!item.response) return `<div class="past">${inline(item.question)}</div>`
+  const { pick, confidence, reasoning } = item.response
+  const head = item.isGoal ? 'Before we start' : `Question ${item.number}`
+  // "I don't know" counts as wrong, so it is red, including in chats saved before that rule.
+  const didntKnow = item.didntKnow || (!item.isGoal && pick === DONT_KNOW)
+  const result = didntKnow ? 'incorrect' : item.result
+  const options = item.options.map(option => `<div class="dopt ${option === pick ? `picked ${result ?? ''}` : ''}"><span>${inline(option)}</span></div>`).join('')
+  const label = didntKnow ? "Didn't know" : { correct: 'Correct', incorrect: 'Incorrect', skipped: 'Not counted' }[result]
+  const badge = result ? `<span class="badge ${result}">${label}</span>` : ''
+  const said = reasoning || confidence
+    ? `<div class="dsaid">${confidence ? `<span class="dmeta">${esc(confidence)}</span>` : ''}${esc(reasoning)}</div>`
+    : ''
+  return `<div class="donecard"><div class="dhead"><span>${head}</span>${badge}</div><p class="dq">${inline(item.question)}</p>${options}${said}</div>`
+}
+
+function draw(item) {
+  if (item.kind === 'user') return drawUser(item)
+  if (item.kind === 'activity') return drawActivity(item)
+  if (item.kind === 'card') return drawPast(item)
+  if (item.kind === 'stopped') return '<div class="stopped">Stopped</div>'
+  return `<div class="error">${esc(item.text)}</div>`
+}
+
+function isRevealing(item) { return item.kind === 'assistant' && (shown.get(item.id) ?? 0) < item.text.length }
+
+function paintAssistant(item, entry) {
+  const count = Math.min(shown.get(item.id) ?? 0, item.text.length)
+  const isLive = count < item.text.length
+  const html = `<div class="assistant">${isLive ? liveMarkdown(item.text.slice(0, count)) : markdown(item.text)}</div>`
+  if (entry.html !== html) { entry.el.innerHTML = html; entry.html = html }
+}
+
+// Items are updated in place so nothing flickers. Whatever follows text that is
+// still being revealed waits for it, so a card never lands above unfinished words.
+function renderLog() {
+  const keep = new Set()
+  let previous = null
+  for (const item of state.items) {
+    if (item.kind === 'card' && item.status === 'open') continue
+    keep.add(item.id)
+    let entry = nodes.get(item.id)
+    if (!entry) {
+      const el = document.createElement('div')
+      el.className = 'item'
+      entry = { el, html: null }
+      nodes.set(item.id, entry)
+    }
+    if (item.kind === 'assistant') paintAssistant(item, entry)
+    else {
+      const html = draw(item)
+      if (entry.html !== html) { entry.el.innerHTML = html; entry.html = html }
+    }
+    if (entry.el.parentNode !== log || entry.el.previousElementSibling !== previous) {
+      if (previous) previous.after(entry.el)
+      else log.prepend(entry.el)
+    }
+    previous = entry.el
+    if (isRevealing(item)) break
+  }
+  for (const [id, entry] of nodes) {
+    if (keep.has(id)) continue
+    entry.el.remove()
+    nodes.delete(id)
+  }
+  tickClocks()
+}
+
+function openCard() {
+  const last = [...state.items].reverse().find(item => item.kind === 'card')
+  return last?.status === 'open' ? last : null
+}
+
+// After the probe: one card that offers the course, shows it being written and checked, and
+// ends as a link to it on BlackboardLM.
+// The card that asks the learner to connect this computer to their BlackboardLM account. It
+// shows only when the site has said it does not know this computer, and says "Connected" for a
+// few seconds once it does.
+let wasConnected = null
+let connectedUntil = 0
+function drawConnect() {
+  const el = $('connectCard')
+  const account = state.account
+  const status = account?.status ?? 'unknown'
+  if (status === 'yes' && wasConnected === false) {
+    connectedUntil = Date.now() + 6000
+    setTimeout(drawConnect, 6100)
+  }
+  if (status !== 'unknown') wasConnected = status === 'yes'
+  const where = (state.site ?? 'BlackboardLM').replace(/^https?:\/\//, '')
+  let html = ''
+  if (status === 'no' && account.waiting) {
+    html = `<div class="cctext"><b>Finish connecting in your browser</b><span>A BlackboardLM page has opened. Sign in there if it asks, check that it shows the code <code>${esc(account.code ?? '')}</code>, then press “Connect this computer”.</span></div><div class="ccacts"><glass-btn tone="grey" data-connect label="Open the page again"></glass-btn></div>`
+  } else if (status === 'no') {
+    html = `<div class="cctext"><b>Connect to BlackboardLM</b><span>Do this once, so the courses you make here are saved to your account at ${esc(where)}.</span></div><div class="ccacts"><glass-btn tone="white" data-connect label="Connect to BlackboardLM"></glass-btn></div>`
+  } else if (status === 'yes' && Date.now() < connectedUntil) {
+    html = `<div class="cctext"><b>Connected</b><span>The courses you make here are now saved to your account at ${esc(where)}.</span></div>`
+  }
+  el.classList.toggle('ok', status === 'yes')
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html }
+  el.hidden = html === ''
+}
+
+function drawCourse() {
+  const el = $('courseCard')
+  const course = state.course
+  const card = (title, detail, action = '') => `<div class="cctext"><b>${esc(title)}</b><span>${esc(detail)}</span></div>${action ? `<div class="ccacts">${action}</div>` : ''}`
+  let html = ''
+  let isBad = false
+  if (state.stage === 'lesson' && state.mode !== 'practice') {
+    const n = course?.chapter ?? 1
+    if (!course) {
+      // Nothing is written until there is somewhere to save it.
+      if (!state.busy && state.account?.status === 'no') html = card('Probe done', 'Connect to BlackboardLM first, with the button at the top, so your course has somewhere to be saved.')
+      else if (!state.busy) html = card('Probe done', 'Next, Claude writes your course outline and lesson 1 and saves them to BlackboardLM. It takes a few minutes.', '<glass-btn tone="white" data-course="build-course" label="Build my course"></glass-btn>')
+    } else if (course.status === 'writing') {
+      html = n === 1
+        ? card('Writing your course', 'The outline and lesson 1, drawn for the blackboard. This takes a few minutes.')
+        : card(`Writing lesson ${n}`, 'Reading your answers, updating your knowledge map and drawing the next lesson. This takes a few minutes.')
+    } else if (course.status === 'checking') {
+      html = card('Checking the lesson', `Sending it to BlackboardLM at ${state.site ?? 'the site'}.`)
+    } else if (course.status === 'fixing') {
+      html = card('Fixing the board', `BlackboardLM found ${course.problems} thing${course.problems === 1 ? '' : 's'} to fix. Round ${course.tries} of 3.`)
+    } else if (course.status === 'ready') {
+      const detail = course.note ?? (n === 1 ? 'The outline and lesson 1 are saved to BlackboardLM.' : `Lesson ${n} is saved to BlackboardLM, and your knowledge map is updated.`)
+      const actions = `<glass-btn tone="white" href="${esc(course.url)}" label="Open ${n === 1 ? 'course' : `lesson ${n}`}"></glass-btn>${state.busy ? '' : `<glass-btn tone="grey" data-course="next-chapter" label="Write lesson ${n + 1}"></glass-btn><glass-btn tone="quiet" data-course="rebuild-course" data-sure="Sure? Click again" title="Writes a new course from this probe. The one you have stays on BlackboardLM." label="Rebuild course"></glass-btn>`}`
+      html = card(n === 1 ? 'Your course is ready' : `Lesson ${n} is ready`, detail, actions)
+    } else {
+      isBad = true
+      // A failed later chapter leaves the saved course as it was; it can be tried again.
+      const retry = course.canResend ? 'send-course' : n > 1 ? 'next-chapter' : 'build-course'
+      html = card(n === 1 ? 'The course was not saved' : `Lesson ${n} was not saved`, course.error ?? 'Something went wrong.', state.busy ? '' : `<glass-btn tone="white" data-course="${retry}" label="${course.canResend ? 'Send again' : 'Try again'}"></glass-btn>`)
+    }
+  }
+  el.classList.toggle('bad', isBad)
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html }
+  el.hidden = html === ''
+}
+
+function render() {
+  renderLog()
+  drawConnect()
+  drawCourse()
+  drawStages()
+  document.body.classList.toggle('empty', state.items.length === 0)
+  $('new').hidden = state.items.length === 0
+  const hasGraph = (state.graph?.nodes.length ?? 0) > 0
+  $('mapToggle').hidden = !hasGraph
+  if (!hasGraph) setPanel(false)
+  const card = openCard()
+  input.placeholder = state.items.length === 0 ? 'A topic, or attach your notes' : card ? (card.isPractice ? 'Ask about this question, or anything else' : card.isUpload ? 'Or paste a link, or add a note' : card.isGoal ? 'Or say it in your own words' : builtFor === card.id ? 'Dictate your reasoning here' : 'Reply') : 'Reply'
+  syncModal()
+  refreshSend()
+  drawWorking()
+}
+
+function drawWorking() {
+  const typing = Date.now() - lastTextAt < 700 || state.items.some(isRevealing)
+  const hasLiveRun = state.items.some(item => item.kind === 'activity' && item.endedAt === null)
+  const isOn = state.busy && !typing && !hasLiveRun
+  $('working').classList.toggle('off', !isOn)
+  if (isOn) $('elapsed').textContent = duration(secondsSince(state.turnStartedAt))
+}
+
+function refreshSend() {
+  const button = $('send')
+  const answering = openCard()?.isPractice && draft.cardId === openCard().id && draft.pick
+  // While Claude is working it is a stop button; otherwise the send arrow.
+  const isStop = Boolean(state.busy && !answering)
+  if (button.getAttribute('icon') !== (isStop ? 'stop' : 'send')) button.setAttribute('icon', isStop ? 'stop' : 'send')
+  if (isStop) {
+    button.disabled = state.stopping
+    button.title = 'Stop'
+    button.setAttribute('aria-label', 'Stop')
+    return
+  }
+  button.title = 'Send'
+  button.setAttribute('aria-label', 'Send')
+  const card = openCard()
+  if (card?.isPractice && draft.cardId === card.id && draft.pick) { button.disabled = false; return }
+  const ready = uploads.some(file => file.status === 'ready')
+  const hasContent = input.value.trim() !== '' || ready || (card && draft.cardId === card.id && draft.pick)
+  button.disabled = !hasContent || uploads.some(file => file.status === 'uploading')
+}
+
+function say(text, warn = false) {
+  $('hint').textContent = text
+  $('hint').classList.toggle('warn', warn)
+}
+
+function grow() {
+  input.style.height = 'auto'
+  input.style.height = `${input.scrollHeight}px`
+  refreshSend()
+}
+
+async function sendUpload(card) {
+  if (state.busy || uploads.some(file => file.status === 'uploading')) return
+  const files = uploads.filter(file => file.status === 'ready').map(({ name, path, pages }) => ({ name, path, pages }))
+  const body = { text: input.value, files, cardId: card.id }
+  $('modal').querySelector('.sheet')?.classList.add('leaving')
+  endDictation(false)
+  input.value = ''
+  uploads = []
+  drawTiles()
+  grow()
+  say('')
+  stick = true
+  const response = await post('/send', body)
+  if (!response.ok) say('That did not send. Try again.', true)
+}
+
+async function sendPractice(card, isSkip = false) {
+  if (!isSkip && !(draft.cardId === card.id && draft.pick)) return
+  const body = { cardId: card.id, pick: isSkip ? null : draft.pick, skip: isSkip, text: isSkip ? '' : input.value }
+  if (!isSkip) { input.value = ''; grow() }
+  stick = true
+  say('')
+  const response = await post('/send', body)
+  if (!response.ok) say('That did not send. Try again.', true)
+}
+
+async function send() {
+  const practiceCard = openCard()
+  if (practiceCard?.isPractice && draft.cardId === practiceCard.id && draft.pick) return sendPractice(practiceCard)
+  if (state.busy || $('send').disabled) return
+  const card = openCard()
+  if (card?.isUpload) return sendUpload(card)
+  const picked = card && draft.cardId === card.id && draft.pick
+  // Reasoning with no answer picked stays in the box. It used to go to Claude as a plain
+  // message, which emptied the box and left the question unanswered.
+  if (!picked && answersInModal(card)) { nudge($('opts')); return say('Pick an answer first, then press Enter.', true) }
+  if (picked && needsConfidence(card) && draft.confidence === null) { nudge($('meter')); return say('Choose how sure you are, then press Enter.', true) }
+  if (!picked && card && input.value.trim() === '') return
+  endDictation(false)
+  const files = uploads.filter(file => file.status === 'ready').map(({ name, path, pages }) => ({ name, path, pages }))
+  const text = input.value
+  const body = { mode: state.items.length === 0 ? chosenMode : undefined, text, files, cardId: picked ? card.id : null, pick: picked ? draft.pick : null, confidence: picked && needsConfidence(card) ? draft.confidence : null }
+  input.value = ''
+  uploads = []
+  drawTiles()
+  grow()
+  say('')
+  stick = true
+  const response = await post('/send', body).catch(() => null)
+  if (!response?.ok) {
+    // Nothing was sent, so the words go back in the box instead of being lost.
+    if (input.value === '') { input.value = text; grow() }
+    say('That did not send. Try again.', true)
+  }
+}
+
+function subtitle(file) {
+  if (file.status === 'uploading') return `Uploading ${file.progress}%`
+  if (file.status === 'failed') return file.message
+  return [sizeText(file.size), file.pages ? `${file.pages} pages` : ''].filter(Boolean).join(' · ')
+}
+
+function drawTiles() {
+  $('tiles').hidden = uploads.length === 0
+  const seen = new Set()
+  for (const file of uploads) {
+    seen.add(file.key)
+    let el = $('tiles').querySelector(`[data-key="${file.key}"]`)
+    if (!el) {
+      el = document.createElement('div')
+      el.dataset.key = file.key
+      el.innerHTML = `<span class="ext">${esc(extensionOf(file.name))}</span><span class="info"><b>${esc(file.name)}</b><small></small></span><button class="x" data-remove="${file.key}" aria-label="Remove ${esc(file.name)}">×</button><i class="bar"></i>`
+      $('tiles').append(el)
+    }
+    el.className = `tile ${file.status}`
+    el.querySelector('small').textContent = subtitle(file)
+    const bar = el.querySelector('.bar')
+    bar.style.width = file.status === 'uploading' ? `${file.progress}%` : '0'
+  }
+  for (const el of [...$('tiles').children]) if (!seen.has(el.dataset.key)) el.remove()
+  refreshSend()
+  if (builtFor !== null && openCard()?.isUpload) paintUploadModal()
+}
+
+function upload(list) {
+  for (const original of list) {
+    const file = { key: crypto.randomUUID(), name: original.name, size: original.size, status: 'uploading', progress: 0, pages: null, path: null, message: '' }
+    const request = new XMLHttpRequest()
+    file.request = request
+    uploads.push(file)
+    const fail = message => { file.status = 'failed'; file.message = message; drawTiles() }
+    request.open('POST', `/upload?name=${encodeURIComponent(original.name)}`)
+    request.upload.onprogress = e => {
+      if (e.lengthComputable) { file.progress = Math.round(e.loaded / e.total * 100); drawTiles() }
+    }
+    request.onload = () => {
+      if (request.status !== 200) return fail('Could not add this file')
+      Object.assign(file, JSON.parse(request.responseText), { status: 'ready' })
+      drawTiles()
+    }
+    request.onerror = () => fail('Could not add this file')
+    request.send(original)
+  }
+  drawTiles()
+}
+
+// --- The question modal. It is built once per question and then only has classes
+// and positions changed, so every selection animates instead of being redrawn.
+let builtFor = null
+let hiddenFor = null
+
+const needsConfidence = card => card.askConfidence && draft.pick !== DONT_KNOW
+const SURE = ['Guessing', 'Unsure', 'Fairly sure', 'Certain']
+// A probe question shown in its window. The box under it is for reasoning only, never a message.
+const answersInModal = card => Boolean(card) && builtFor === card.id && !card.isGoal && !card.isUpload && !card.isPractice && !card.isDepth
+
+// Text finishes, there is a beat, and only then does the question arrive.
+const MODAL_PAUSE_MS = 900
+let pausedFor = null
+let pauseEndsAt = 0
+
+function shouldShowModal(card) {
+  // Practice questions do not wait for Claude, which may still be writing more.
+  const waitsForClaude = !card?.isPractice
+  if (state.busy && waitsForClaude) pausedFor = null
+  if (card === null || (state.busy && waitsForClaude) || state.items.some(isRevealing) || hiddenFor === card.id) return false
+  if (builtFor === card.id || isFirstState) return true
+  if (pausedFor !== card.id) {
+    // A wrong answer leaves a longer beat to read the explanation.
+    const previous = [...state.items].reverse().find(item => item.kind === 'card' && item.status === 'answered')
+    const pause = previous?.isPractice && previous.result === 'incorrect' ? 2000 : MODAL_PAUSE_MS
+    pausedFor = card.id
+    pauseEndsAt = performance.now() + pause
+    setTimeout(render, pause + 20)
+    return false
+  }
+  return performance.now() >= pauseEndsAt
+}
+
+// The depth question: a slider from a light probe to an extreme one. It turns from green to
+// red as it goes up, and says underneath what that choice costs and what it gives. While you
+// drag, the knob follows your pointer exactly and the colour blends between stops; when you
+// let go it springs to the nearest stop.
+const DEPTH_COLORS = ['#30d158', '#eab308', '#f97316', '#ef4444']
+function depthColor(position) {
+  const last = DEPTH_COLORS.length - 1
+  const along = Math.min(last, Math.max(0, position * last))
+  const from = Math.min(last - 1, Math.floor(along))
+  const mix = along - from
+  const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+  const a = rgb(DEPTH_COLORS[from]), b = rgb(DEPTH_COLORS[from + 1])
+  return `rgb(${a.map((value, i) => Math.round(value + (b[i] - value) * mix)).join(',')})`
+}
+function buildDepthModal(card) {
+  returnComposer()
+  const depths = card.depths ?? []
+  const last = Math.max(1, depths.length - 1)
+  if (draft.cardId !== card.id) draft = { cardId: card.id, pick: depths[0]?.label ?? null, confidence: null }
+  $('modal').innerHTML = `
+    <glass-card card-class="sheet" body-class="sheetbody" tint="0.8" role="dialog" aria-label="Before we start">
+      <div class="shead"><span>Before we start</span>${HIDE}</div>
+      <p class="sq">${inline(card.question)}</p>
+      <div class="depth" id="depth">
+        <div class="dhead" id="depthHead"><b id="depthWord"></b><span id="depthCost"></span></div>
+        <glass-range id="depthRange" min="0" max="${last}" step="1" value="0" aria-label="How deeply to probe"></glass-range>
+        <div class="dlabels" id="depthLabels">${depths.map((depth, i) => `<button type="button" tabindex="-1" style="left:${(i / last) * 100}%">${esc(depth.label)}</button>`).join('')}</div>
+        <p class="depthgives" id="depthGives"></p>
+      </div>
+      <div class="sfoot"><small>Drag, tap a name, or use the arrow keys</small><glass-btn class="go" id="go" tone="white" label="Send"></glass-btn></div>
+    </glass-card>`
+  builtFor = card.id
+  const root = $('depth'), range = $('depthRange')
+  const labels = [...$('depthLabels').querySelectorAll('button')]
+  const replay = (element, name) => { element.classList.remove(name); void element.offsetWidth; element.classList.add(name) }
+  let shown = -1
+  // The slider is the kit's: it handles the drag, the arrow keys and the spring to the nearest
+  // stop. This only follows it: the colour, and the words for the stop it is on.
+  const settle = wanted => {
+    const index = Math.min(last, Math.max(0, Math.round(wanted)))
+    const colour = depthColor(index / last)
+    root.style.setProperty('--c', colour)
+    if (range.getAttribute('color') !== colour) range.setAttribute('color', colour)
+    if (range.value !== index) range.value = index
+    if (index === shown) return
+    const first = shown === -1
+    shown = index
+    const depth = depths[index]
+    draft.pick = depth.label
+    $('depthWord').textContent = depth.label
+    $('depthCost').textContent = `${depth.questions} · ${depth.time}`
+    $('depthGives').textContent = depth.gives
+    labels.forEach((label, i) => label.classList.toggle('on', i === index))
+    if (!first) { replay($('depthHead'), 'swap'); replay($('depthGives'), 'swap') }
+    refreshSend()
+  }
+  range.addEventListener('input', e => settle(e.detail))
+  labels.forEach((label, i) => label.addEventListener('click', () => { settle(i); range.focus() }))
+  // A digit jumps straight to that stop. It must not reach the page's own digit keys.
+  root.addEventListener('keydown', e => {
+    if (!/^[1-9]$/.test(e.key) || Number(e.key) > depths.length) return
+    e.preventDefault()
+    e.stopPropagation()
+    settle(Number(e.key) - 1)
+  })
+  settle(Math.max(0, depths.findIndex(depth => depth.label === draft.pick)))
+  range.focus()
+}
+
+const HIDE = '<glass-btn class="hide" id="hide" size="sm" tone="quiet" label="Hide"></glass-btn>'
+
+function buildModal(card) {
+  if (card.isDepth) return buildDepthModal(card)
+  returnComposer()
+  if (draft.cardId !== card.id) draft = { cardId: card.id, pick: null, confidence: null }
+  const head = card.isGoal ? 'Before we start' : `Question ${card.number}`
+  const options = card.options.map((text, i) => `
+    <button class="opt" data-pick="${esc(text)}" style="animation-delay:${60 + i * 45}ms">
+      <span class="dot"><svg viewBox="0 0 16 16"><path d="M3.2 8.6l3.2 3.2 6.4-7.2"/></svg></span>
+      <span>${inline(text)}</span><span class="key">${i + 1}</span>
+    </button>`).join('')
+  const meter = card.askConfidence ? `
+    <div class="meter" id="meter">
+      <div class="mhead">How sure are you?</div>
+      <div class="sure" role="radiogroup" aria-label="How sure are you?">${SURE.map(word => `<button type="button" role="radio" aria-checked="false" data-conf="${word}">${word}</button>`).join('')}</div>
+    </div>` : ''
+  $('modal').innerHTML = `
+    <glass-card card-class="sheet" body-class="sheetbody" tint="0.8" role="dialog" aria-label="${esc(head)}">
+      <div class="shead"><span>${head}</span>${HIDE}</div>
+      ${card.note ? `<p class="snote">${esc(card.note)}</p>` : ''}
+      <p class="sq">${inline(card.question)}</p>
+      <div class="opts" id="opts">${options}</div>
+      ${meter}
+      ${card.isGoal
+        ? `<div class="sfoot"><small>${card.options.length ? 'Pick one, or type below' : 'Answer in the box below'}</small>${card.options.length ? '<glass-btn class="go" id="go" tone="grey" label="Send"></glass-btn>' : ''}</div>`
+        : '<div id="composerSlot"></div>'}
+    </glass-card>`
+  builtFor = card.id
+  if (!card.isGoal) {
+    $('composerSlot').append(document.querySelector('.composer'), $('hint'))
+    document.body.classList.add('composer-in-modal')
+    input.placeholder = 'Dictate your reasoning here'
+  }
+  paintModal(card)
+  input.focus()
+}
+
+function paintModal(card) {
+  $('modal').querySelectorAll('[data-pick]').forEach(button => button.classList.toggle('on', button.dataset.pick === draft.pick))
+  $('opts')?.classList.toggle('chosen', Boolean(draft.pick))
+  const sure = draft.confidence
+  $('modal').querySelectorAll('[data-conf]').forEach(button => {
+    const isOn = button.dataset.conf === sure
+    button.classList.toggle('on', isOn)
+    button.setAttribute('aria-checked', String(isOn))
+  })
+  // "I don't know" needs no confidence, so the row steps back.
+  $('meter')?.classList.toggle('off', !needsConfidence(card))
+  const isReady = Boolean(draft.pick) && (!needsConfidence(card) || sure !== null)
+  $('go')?.setAttribute('tone', isReady ? 'white' : 'grey')
+  refreshSend()
+}
+
+function setConfidence(word) {
+  draft.confidence = word
+  say('')
+  paintModal(openCard())
+}
+
+/** A small shake, to point at the part of the question that still needs an answer. */
+function nudge(element) {
+  if (!element) return
+  element.classList.remove('nudge')
+  void element.offsetWidth
+  element.classList.add('nudge')
+}
+
+function buildPracticeModal(card) {
+  returnComposer()
+  if (draft.cardId !== card.id) draft = { cardId: card.id, pick: null, confidence: null }
+  const { answered = 0, correct = 0, bank = 0 } = state.practice ?? {}
+  const score = answered ? `${answered} answered · ${Math.round((correct / answered) * 100)}% right` : `${bank} questions ready`
+  const options = card.options.map((text, i) => `
+    <button class="opt" data-pick="${esc(text)}" style="animation-delay:${60 + i * 45}ms">
+      <span class="dot"><svg viewBox="0 0 16 16"><path d="M3.2 8.6l3.2 3.2 6.4-7.2"/></svg></span>
+      <span>${inline(text)}</span><span class="key">${i + 1}</span>
+    </button>`).join('')
+  $('modal').innerHTML = `
+    <glass-card card-class="sheet" body-class="sheetbody" tint="0.8" role="dialog" aria-label="Practice question ${card.number}">
+      <div class="shead"><span>Question ${card.number}</span><span class="tierchip ${card.tier}">${card.tier === 'detail' ? 'Detail' : 'Backbone'}</span><span class="pcount">${esc(score)}</span>${HIDE}</div>
+      <p class="sq">${inline(card.question)}</p>
+      <div class="opts" id="opts">${options}</div>
+      <div class="sfoot"><glass-btn id="skip" tone="quiet" label="Skip"></glass-btn><small>Enter to submit</small><glass-btn class="go" id="go" tone="grey" label="Submit"></glass-btn></div>
+    </glass-card>`
+  builtFor = card.id
+  paintModal(card)
+}
+
+function buildUploadModal(card) {
+  returnComposer()
+  $('modal').innerHTML = `
+    <glass-card card-class="sheet" body-class="sheetbody" tint="0.8" role="dialog" aria-label="Source material">
+      <div class="shead"><span>Before we start</span>${HIDE}</div>
+      <p class="sq">${inline(card.question)}</p>
+      ${card.hint ? `<p class="ssub">${esc(card.hint)}</p>` : ''}
+      <button class="drop" id="drop">
+        <svg viewBox="0 0 24 24"><path d="M12 16V5M7.500 9.500 12 5l4.500 4.500M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        <span>Drop files here, or <u>browse</u></span>
+      </button>
+      <div id="tileSlot"></div>
+      <div class="sfoot gap"><glass-btn class="go" id="go" tone="grey" label="Skip"></glass-btn></div>
+    </glass-card>`
+  builtFor = card.id
+  $('tileSlot').append($('tiles'))
+  paintUploadModal()
+  input.focus()
+}
+
+function paintUploadModal() {
+  const go = $('go')
+  if (!go) return
+  const hasFiles = uploads.some(file => file.status === 'ready')
+  const isUploading = uploads.some(file => file.status === 'uploading')
+  go.label = isUploading ? 'Uploading…' : hasFiles ? 'Continue' : 'Skip'
+  go.setAttribute('tone', hasFiles && !isUploading ? 'white' : 'grey')
+}
+
+function returnComposer() {
+  const slot = $('composerSlot')
+  if (!slot) return
+  document.querySelector('.dock .column').append(slot.querySelector('.composer'), $('hint'))
+  document.body.classList.remove('composer-in-modal')
+}
+
+function returnTiles() {
+  const tiles = $('tiles')
+  if (tiles.parentElement.id === 'tileSlot') document.querySelector('.composer').prepend(tiles)
+}
+
+function syncModal() {
+  const card = openCard()
+  const show = shouldShowModal(card)
+  $('veil').classList.toggle('on', show)
+  $('pill').hidden = !(card && (!state.busy || card.isPractice) && hiddenFor === card.id)
+  if (card) $('pill').label = card.isPractice ? `Answer question ${card.number}` : card.isUpload ? 'Add source material' : card.isGoal ? 'Answer the question' : `Answer question ${card.number}`
+  if (!show) {
+    if (builtFor !== null) { returnTiles(); returnComposer(); $('modal').innerHTML = ''; builtFor = null }
+    return
+  }
+  $('veil').classList.toggle('light', Boolean(card.isPractice))
+  if (builtFor !== card.id) {
+    if (card.isPractice) buildPracticeModal(card)
+    else if (card.isUpload) buildUploadModal(card)
+    else buildModal(card)
+  }
+}
+
+$('modal').addEventListener('click', e => {
+  const card = openCard()
+  if (!card) return
+  if (card.isPractice) {
+    const option = e.target.closest('[data-pick]')
+    if (option) { draft.pick = option.dataset.pick; paintModal(card) }
+    else if (e.target.closest('#skip')) sendPractice(card, true)
+    else if (e.target.closest('#go')) sendPractice(card)
+    else if (e.target.closest('#hide')) { hiddenFor = card.id; render() }
+    return
+  }
+  if (card.isUpload) {
+    if (e.target.closest('#drop')) $('files').click()
+    else if (e.target.closest('#hide')) { hiddenFor = card.id; render() }
+    else if (e.target.closest('#go')) sendUpload(card)
+    return
+  }
+  const option = e.target.closest('[data-pick]')
+  const sure = e.target.closest('[data-conf]')
+  if (option) { draft.pick = option.dataset.pick; say(''); paintModal(card); input.focus() }
+  else if (sure) { setConfidence(sure.dataset.conf); input.focus() }
+  else if (e.target.closest('#hide')) { hiddenFor = card.id; render() }
+  else if (e.target.closest('#go')) {
+    if (!draft.pick) return
+    send()
+  }
+})
+
+$('pill').onclick = () => { hiddenFor = null; render() }
+
+// While recording, Enter finishes dictation and Escape throws it away; no other key does anything.
+// On a question, Enter also sends the answer once the words are in, so one press is enough.
+addEventListener('keydown', e => {
+  if (!dictation) return
+  e.stopPropagation()
+  if (e.key === 'Enter') { e.preventDefault(); endDictation(true, answersInModal(openCard())) }
+  if (e.key === 'Escape') { e.preventDefault(); endDictation(false) }
+}, true)
+
+// Digits pick and arrows set the meter whenever the message box is empty.
+addEventListener('keydown', e => {
+  const card = openCard()
+  if (builtFor === null || !card || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.key === 'Escape') { hiddenFor = card.id; return render() }
+  if (document.activeElement === input && input.value !== '') return
+  const option = card.options[Number(e.key) - 1]
+  if (option) { e.preventDefault(); draft.pick = option; say(''); return paintModal(card) }
+  if (card.isPractice && e.key === 'Enter' && document.activeElement !== input) { e.preventDefault(); return sendPractice(card) }
+  if (needsConfidence(card) && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+    e.preventDefault()
+    const at = SURE.indexOf(draft.confidence) + (e.key === 'ArrowRight' ? 1 : -1)
+    setConfidence(SURE[Math.min(SURE.length - 1, Math.max(0, at))])
+  }
+})
+
+function speechApi() { return window.SpeechRecognition ?? window.webkitSpeechRecognition }
+
+// Dictation. While you talk, the message box shows only moving bars, drawn from how loud the
+// mic is. The browser's speech recogniser listens at the same time, but its words are held back
+// and put into the box once, when you press the tick. The cross throws the recording away.
+const WAVE = { bar: 3, gap: 3, every: 55 }
+
+function toggleMic() {
+  if (dictation) return endDictation(true)
+  const d = { said: [], part: '', error: '', keep: true, closing: false, levels: [], startedAt: performance.now(), lastLevel: 0, stream: null, audio: null, analyser: null, recognizer: null, frame: 0 }
+  dictation = d
+  document.querySelector('.composer').classList.add('recording')
+  $('rec').classList.remove('wait')
+  $('recTime').textContent = '0:00'
+  say('')
+  listen(d)
+  // The bars need the mic's loudness. If that is refused, the bars stay flat but dictation still works.
+  navigator.mediaDevices?.getUserMedia({ audio: true }).then(stream => {
+    if (dictation !== d || d.closing) return stream.getTracks().forEach(track => track.stop())
+    d.stream = stream
+    d.audio = new (window.AudioContext ?? window.webkitAudioContext)()
+    d.analyser = d.audio.createAnalyser()
+    d.analyser.fftSize = 512
+    d.audio.createMediaStreamSource(stream).connect(d.analyser)
+  }).catch(() => {})
+  d.frame = requestAnimationFrame(now => drawWave(d, now))
+}
+
+// One stretch of listening. The browser stops by itself after a pause, so while the recording
+// is still on, a new stretch starts and what was heard so far is kept.
+function listen(d) {
+  const r = new (speechApi())()
+  r.continuous = true
+  r.interimResults = true
+  r.lang = navigator.language || 'en-US'
+  r.onresult = e => {
+    let spoken = ''
+    for (let i = 0; i < e.results.length; i += 1) spoken += e.results[i][0].transcript
+    d.part = spoken.trim()
+  }
+  r.onerror = e => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return
+    d.error = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'The mic is blocked here. Open this page in Chrome.' : e.error === 'network' ? 'Dictation needs an internet connection.' : "Dictation isn't available here. Try Chrome."
+  }
+  r.onend = () => {
+    if (d.part) d.said.push(d.part)
+    d.part = ''
+    if (dictation === d && !d.closing && d.error === '') return listen(d)
+    finishDictation(d)
+  }
+  d.recognizer = r
+  try { r.start() } catch { d.error = "Dictation isn't available here. Try Chrome."; finishDictation(d) }
+}
+
+/** Stops recording. keep true puts the words in the box; false throws them away. thenSend
+    also sends the answer as soon as the words are in the box. */
+function endDictation(keep, thenSend = false) {
+  const d = dictation
+  if (!d) return
+  // Enter pressed again while the words are still being worked out: send them when they land.
+  if (d.closing) { if (thenSend && d.keep) { d.thenSend = true; $('recTime').textContent = 'Sending…' } return }
+  d.closing = true
+  d.keep = keep
+  d.thenSend = keep && thenSend
+  if (!keep) { finishDictation(d); try { d.recognizer?.abort() } catch {} return }
+  $('rec').classList.add('wait')
+  $('recTime').textContent = d.thenSend ? 'Sending…' : 'Transcribing…'
+  try { d.recognizer?.stop() } catch { finishDictation(d) }
+  // If the browser never answers, give up waiting and use what was heard.
+  setTimeout(() => finishDictation(d), 4000)
+}
+
+function finishDictation(d) {
+  if (dictation !== d) return
+  dictation = null
+  cancelAnimationFrame(d.frame)
+  d.stream?.getTracks().forEach(track => track.stop())
+  d.audio?.close().catch(() => {})
+  document.querySelector('.composer').classList.remove('recording')
+  $('rec').classList.remove('wait')
+  if (d.error) say(d.error, true)
+  if (!d.keep) return
+  if (d.part) d.said.push(d.part)
+  const text = d.said.join(' ').replace(/\s+/g, ' ').trim()
+  if (text === '') { if (!d.error) say('Did not hear anything.', true) } else {
+    input.value = [input.value.trim(), text].filter(Boolean).join(' ')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  input.focus()
+  // Sent only when words were heard and nothing went wrong, so nothing spoken is lost quietly.
+  // If the answer is not ready, send() leaves the words in the box and says what is missing.
+  if (d.thenSend && text !== '' && !d.error) send()
+}
+
+// The bars: one new bar every few hundredths of a second, newest on the right, older ones
+// sliding left. Where nothing has been recorded yet there is a row of faint dots.
+function drawWave(d, now) {
+  if (dictation !== d) return
+  const canvas = $('recWave')
+  const scale = window.devicePixelRatio || 1
+  const width = canvas.clientWidth, height = canvas.clientHeight
+  if (canvas.width !== Math.round(width * scale)) { canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale) }
+  if (!d.closing && now - d.lastLevel >= WAVE.every) {
+    d.lastLevel = now
+    let level = 0
+    if (d.analyser) {
+      const samples = new Uint8Array(d.analyser.fftSize)
+      d.analyser.getByteTimeDomainData(samples)
+      let sum = 0
+      for (const sample of samples) sum += ((sample - 128) / 128) ** 2
+      level = Math.min(1, Math.sqrt(sum / samples.length) * 4.2)
+    }
+    d.levels.push(level)
+    if (d.levels.length > 600) d.levels.shift()
+    const seconds = Math.floor((now - d.startedAt) / 1000)
+    $('recTime').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  }
+  const ctx = canvas.getContext('2d')
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  ctx.clearRect(0, 0, width, height)
+  const pitch = WAVE.bar + WAVE.gap
+  const slots = Math.floor(width / pitch)
+  for (let slot = 0; slot < slots; slot += 1) {
+    const level = d.levels[d.levels.length - slots + slot]
+    const x = width - (slots - slot) * pitch + WAVE.gap
+    const tall = level === undefined ? 2 : Math.max(3, level * (height - 2))
+    ctx.fillStyle = level === undefined ? '#4a4a4a' : '#ededed'
+    ctx.beginPath()
+    ctx.roundRect(x, (height - tall) / 2, WAVE.bar, tall, 1.5)
+    ctx.fill()
+  }
+  d.frame = requestAnimationFrame(next => drawWave(d, next))
+}
+
+log.addEventListener('click', e => {
+  const copy = e.target.closest('[data-copy]')
+  if (copy) {
+    navigator.clipboard?.writeText(copy.closest('.codeblock').querySelector('code').textContent)
+    copy.textContent = 'Copied'
+    setTimeout(() => { copy.textContent = 'Copy' }, 1200)
+    return
+  }
+  const fold = e.target.closest('[data-fold]')
+  if (fold) {
+    const item = state.items.find(one => one.id === fold.dataset.fold)
+    toggled.set(item.id, !(toggled.get(item.id) ?? item.endedAt === null))
+    return render()
+  }
+})
+
+$('tiles').addEventListener('click', e => {
+  const button = e.target.closest('[data-remove]')
+  if (!button) return
+  const file = uploads.find(one => one.key === button.dataset.remove)
+  if (file?.status === 'uploading') file.request.abort()
+  uploads = uploads.filter(one => one !== file)
+  drawTiles()
+})
+
+// Only the person's own scrolling can unpin the chat from the bottom. Layout
+// changes, like the reply box moving out of the question window, cannot.
+const checkStick = () => requestAnimationFrame(() => { stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120 })
+scroller.addEventListener('wheel', checkStick, { passive: true })
+scroller.addEventListener('touchmove', checkStick, { passive: true })
+scroller.addEventListener('pointerup', checkStick)
+
+input.addEventListener('input', grow)
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() }
+})
+$('send').onclick = () => (state.busy ? post('/stop') : send())
+$('attach').onclick = () => $('files').click()
+$('files').onchange = e => { upload([...e.target.files]); e.target.value = '' }
+if (speechApi()) { $('mic').onclick = toggleMic; $('recDone').onclick = () => endDictation(true); $('recCancel').onclick = () => endDictation(false) }
+else $('mic').hidden = true
+
+let dragDepth = 0
+addEventListener('dragenter', e => { e.preventDefault(); dragDepth += 1; document.body.classList.add('dragging') })
+addEventListener('dragleave', () => { dragDepth -= 1; if (dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging') } })
+addEventListener('dragover', e => e.preventDefault())
+addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging'); upload([...e.dataTransfer.files]) })
+
+// Home: back to "What do you want to learn?" and the Recent list. The session stays saved and
+// reopens from Recent, so this only asks first while Claude is still writing.
+function goHome() {
+  draft = { cardId: null, pick: null, confidence: null }
+  uploads = []
+  drawTiles()
+  toggled.clear()
+  shown.clear()
+  mapOpened = false
+  post('/new')
+}
+
+$('new').onclick = () => {
+  if (state.busy && !confirm('Claude is still writing. Go home anyway? This session stays saved, and you can reopen it from Recent.')) return
+  goHome()
+}
+
+// The map panel's left edge can be dragged to resize it. The width is remembered.
+const PANEL_WIDTH_KEY = 'blackboardlm-panel-width'
+function setPanelWidth(width) {
+  const clamped = Math.round(Math.max(360, Math.min(innerWidth - 380, width)))
+  document.documentElement.style.setProperty('--panel-width', `${clamped}px`)
+  return clamped
+}
+try {
+  const saved = Number(localStorage.getItem(PANEL_WIDTH_KEY))
+  if (saved > 0) setPanelWidth(saved)
+} catch {
+  // Storage can be blocked; the default width is fine.
+}
+$('grip').addEventListener('pointerdown', e => {
+  e.preventDefault()
+  const grip = $('grip')
+  grip.setPointerCapture(e.pointerId)
+  grip.classList.add('on')
+  const move = event => setPanelWidth(innerWidth - event.clientX)
+  const done = event => {
+    grip.classList.remove('on')
+    grip.removeEventListener('pointermove', move)
+    grip.removeEventListener('pointerup', done)
+    try { localStorage.setItem(PANEL_WIDTH_KEY, String(setPanelWidth(innerWidth - event.clientX))) } catch {}
+  }
+  grip.addEventListener('pointermove', move)
+  grip.addEventListener('pointerup', done)
+})
+
+function setPanel(isOpen) {
+  $('panel').hidden = !isOpen
+  $('mapToggle').label = isOpen ? 'Close map' : 'Map'
+  if (isOpen) { P.mark = ''; drawParts() }
+}
+$('mapToggle').onclick = () => setPanel($('panel').hidden)
+$('panelx').onclick = () => setPanel(false)
+// The map opens by itself once, when Claude starts drawing it. A map that was already there when
+// the session was opened waits for the Map button.
+let mapOpened = false
+
+// --- The map. One view: the material's few big parts first, in its own order, each with one
+// sentence, so reading the cards in order tells the whole subject. Opening a part lays its ideas
+// out from foundations on the left to what is built from them on the right. Every line has a
+// kind (built from, a version of, easy to mix up, an example of) and a sentence, one click away.
+// As the learner answers, each idea the probe has tested takes its colour (known, partly known,
+// missed) on this same map. A map with no parts (older sessions, practice banks) is one part,
+// opened at once.
+const LINK_LOOK = {
+  built: { color: 'rgba(255, 255, 255, 0.42)', dash: '', arrow: 'built', label: 'Built from' },
+  version: { color: '#b4a7f5', dash: '', arrow: 'version', label: 'A version of' },
+  mixup: { color: '#ff9f5a', dash: '5 4', arrow: '', label: 'Easy to mix up' },
+  example: { color: '#7dd3fc', dash: '1.5 4', arrow: 'example', label: 'Example or picture' },
+  '': { color: 'rgba(255, 255, 255, 0.3)', dash: '', arrow: 'built', label: 'Comes before' },
+}
+const lookFor = edge => LINK_LOOK[edge.kind] ?? LINK_LOOK['']
+const STATE_WORDS = { known: 'Known', partial: 'Partly known', unknown: 'Missed', untested: 'Not asked yet' }
+const isTested = node => ['known', 'partial', 'unknown'].includes(node.state)
+// at: the open part (null for the big picture). sel: the idea or line clicked. mark: what was
+// last drawn, so the many state updates that change nothing on the map redraw nothing. seen:
+// the parts and ideas already drawn, so only new ones fade in while Claude is still writing.
+const P = { at: null, sel: null, mark: '', states: new Map(), seen: new Set(), single: null }
+
+// The parts to draw. Ideas with no known part go in a last part; a map without parts is one part.
+function partsOf(graph) {
+  if (!graph?.nodes?.length) return null
+  const parts = (graph.parts ?? []).filter(part => graph.nodes.some(node => node.part === part.id))
+  if (parts.length < 2) return [{ id: '', name: 'All ideas', sentence: '', where: '' }]
+  const ids = new Set(parts.map(part => part.id))
+  return graph.nodes.some(node => !ids.has(node.part)) ? [...parts, { id: '', name: 'Other ideas', sentence: 'Ideas the map did not put in a part.', where: '' }] : parts
+}
+const partOf = (node, parts) => (node && parts.some(part => part.id === node.part) ? node.part : '')
+const edgeKey = edge => `${edge.from}>${edge.to}`
+
+// A line as the learner holds it: red where they hold it the wrong way, faint and dotted where
+// they have both ideas but have not joined them. Before any answer, every line is as written.
+function lookOf(edge) {
+  const look = lookFor(edge)
+  if (edge.held === 'wrong') return { ...look, color: '#ff6b62', dash: '', arrow: look.arrow && 'wrong' }
+  if (edge.held === 'missing') return { ...look, color: 'rgba(255, 255, 255, 0.28)', dash: '2 5', arrow: look.arrow && 'faint' }
+  return look
+}
+function arrowDefs() {
+  const colors = { built: 'rgba(255, 255, 255, 0.55)', version: '#b4a7f5', example: '#7dd3fc', wrong: '#ff6b62', faint: 'rgba(255, 255, 255, 0.35)' }
+  return `<defs>${Object.entries(colors).map(([name, color]) => `<marker id="pa-${name}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>`).join('')}</defs>`
+}
+
+function drawParts() {
+  const graph = state.graph
+  const parts = partsOf(graph)
+  $('parts').hidden = parts === null
+  drawHud()
+  if (parts === null) { P.mark = ''; $('mapkey').innerHTML = ''; return }
+  if ($('panel').hidden) return
+  // A different map (another session) opens on its big picture, and so does a map that has just
+  // gone from one part to several while Claude writes it.
+  const identity = `${state.session ?? ''}|${graph.title ?? ''}`
+  if (identity !== P.identity) Object.assign(P, { identity, at: null, sel: null, states: new Map(), seen: new Set(), mark: '' })
+  const single = parts.length === 1
+  if (single !== P.single) { P.single = single; P.at = null; P.sel = null }
+  if (single) P.at = parts[0].id
+  else if (P.at !== null && !parts.some(part => part.id === P.at)) { P.at = null; P.sel = null }
+  const width = $('parts').clientWidth - 32
+  if (width <= 0) return
+  const mark = JSON.stringify([P.at, width, parts, graph.nodes.map(node => [node.id, node.name, node.what, node.where, node.part, node.state, node.note, node.importance, node.keystone]), graph.edges.map(edge => [edge.from, edge.to, edge.kind, edge.why, edge.held, edge.claim])])
+  if (mark === P.mark) return
+  P.mark = mark
+  // Ideas whose state changed since the last drawing pulse twice, on the card or on the idea.
+  const changed = new Set(graph.nodes.filter(node => P.states.has(node.id) && P.states.get(node.id) !== node.state).map(node => node.id))
+  P.states = new Map(graph.nodes.map(node => [node.id, node.state]))
+  if (P.at === null) drawOverview(graph, parts, width, changed)
+  else drawPart(graph, parts, width, changed)
+  drawKey()
+}
+
+// Fades in what has not been drawn before, one after another.
+function entering() {
+  let count = 0
+  return id => {
+    if (P.seen.has(id)) return { cls: '', delay: 0 }
+    P.seen.add(id)
+    return { cls: 'enter', delay: Math.min(count++ * 40, 500) }
+  }
+}
+
+function stateBar(ideas) {
+  const count = name => ideas.filter(node => (isTested(node) ? node.state : 'untested') === name).length
+  return `<span class="pbar">${Object.keys(STATE_WORDS).filter(count).map(name => `<i class="${name}" style="flex: ${count(name)}" title="${count(name)} ${STATE_WORDS[name].toLowerCase()}"></i>`).join('')}</span>`
+}
+
+// The big picture: one card per part, in the material's order, snaking across and down. Once the
+// probe has tested anything, each card also shows how much of its part the learner holds.
+function drawOverview(graph, parts, width, changed) {
+  const GAP = 40, ROW_GAP = 46, HEIGHT = 158
+  const cols = Math.max(1, Math.min(parts.length, Math.floor((width + GAP) / (250 + GAP))))
+  const w = (width - GAP * (cols - 1)) / cols
+  const at = parts.map((_, i) => {
+    const row = Math.floor(i / cols), k = i % cols
+    return { x: (row % 2 ? cols - 1 - k : k) * (w + GAP), y: row * (HEIGHT + ROW_GAP) }
+  })
+  const height = Math.ceil(parts.length / cols) * (HEIGHT + ROW_GAP) - ROW_GAP
+  const arrows = at.slice(1).map((b, i) => {
+    const a = at[i]
+    if (a.y !== b.y) return [a.x + w / 2, a.y + HEIGHT + 8, b.x + w / 2, b.y - 8]
+    const isRight = b.x > a.x
+    return [isRight ? a.x + w + 8 : a.x - 8, a.y + HEIGHT / 2, isRight ? b.x - 8 : b.x + w + 8, a.y + HEIGHT / 2]
+  })
+  const isProbed = graph.nodes.some(isTested)
+  const enter = entering()
+  const cards = parts.map((part, i) => {
+    const ideas = graph.nodes.filter(node => partOf(node, parts) === part.id)
+    const foot = `<span>${part.where ? `${esc(part.where)} · ` : ''}${ideas.length} idea${ideas.length === 1 ? '' : 's'}</span>${isProbed ? stateBar(ideas) : '<span class="popen">Open →</span>'}`
+    const { cls, delay } = enter(`part:${part.id}`)
+    const classes = ['pcard', cls, ideas.some(node => changed.has(node.id)) ? 'pulse' : ''].filter(Boolean).join(' ')
+    return `<div class="${classes}" data-part="${esc(part.id)}" tabindex="0" role="button" aria-label="Open ${esc(part.name)}" style="left: ${at[i].x}px; top: ${at[i].y}px; width: ${w}px; height: ${HEIGHT}px; animation-delay: ${delay}ms"><glass-card card-class="pglass" body-class="pcardbody" tint="0.3"><h3><span class="pnum">${i + 1}</span>${esc(part.name)}</h3><p class="psentence">${esc(part.sentence)}</p><div class="pfoot">${foot}</div></glass-card></div>`
+  }).join('')
+  const lines = arrows.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="rgba(255, 255, 255, 0.4)" stroke-width="1.6" marker-end="url(#pa-built)"/>`).join('')
+  $('parts').innerHTML = `<p class="pintro">Read the parts in order for the whole subject. Open one to see its ideas.</p><div class="pscroll"><div class="pstage" style="height: ${height}px"><svg class="parrows" width="${width}" height="${height}">${arrowDefs()}${lines}</svg>${cards}</div></div>`
+}
+
+// Where each idea of a part sits: in columns by how many ideas it is built on, foundations on
+// the left, each column ordered so lines cross as little as they can. A part too deep to fit
+// across runs top to bottom instead.
+function placeIdeas(ideas, edges, width) {
+  const flow = edges.filter(edge => edge.kind !== 'mixup')
+  const depth = new Map(ideas.map(node => [node.id, 0]))
+  for (let pass = 0; pass < ideas.length; pass++) {
+    let isMoved = false
+    for (const edge of flow) {
+      const next = Math.min(depth.get(edge.from) + 1, ideas.length)
+      if (next > depth.get(edge.to)) { depth.set(edge.to, next); isMoved = true }
+    }
+    if (!isMoved) break
+  }
+  // An idea nothing here is built on (an example, a picture, a starting point) moves right, to sit
+  // just before the first idea it leads to, so examples stand next to what they show.
+  for (const node of ideas) {
+    if (flow.some(edge => edge.to === node.id)) continue
+    const next = flow.filter(edge => edge.from === node.id).map(edge => depth.get(edge.to) - 1)
+    if (next.length) depth.set(node.id, Math.max(0, Math.min(...next)))
+  }
+  let layers = [...new Set(depth.values())].sort((a, b) => a - b).map(level => ideas.filter(node => depth.get(node.id) === level))
+  const spot = new Map()
+  const note = layer => layer.forEach((node, i) => spot.set(node.id, (i + 0.5) / layer.length))
+  layers.forEach(note)
+  for (let pass = 0; pass < 2; pass++) {
+    layers = layers.map((layer, l) => {
+      if (l === 0) return layer
+      const key = node => {
+        const from = flow.filter(edge => edge.to === node.id && spot.has(edge.from)).map(edge => spot.get(edge.from))
+        return from.length ? from.reduce((sum, value) => sum + value, 0) / from.length : spot.get(node.id)
+      }
+      const sorted = [...layer].sort((a, b) => key(a) - key(b))
+      note(sorted)
+      return sorted
+    })
+  }
+  const ROW = 84
+  const pos = new Map()
+  if (width / layers.length >= 135) {
+    const colWidth = width / layers.length
+    const height = Math.max(...layers.map(layer => layer.length)) * ROW
+    layers.forEach((layer, l) => layer.forEach((node, i) => pos.set(node.id, { x: colWidth * (l + 0.5), y: (height - layer.length * ROW) / 2 + ROW * (i + 0.5) })))
+    return { pos, height, maxWidth: Math.min(200, colWidth - 28) }
+  }
+  const fit = Math.max(1, Math.floor(width / 150))
+  let y = 0
+  for (const layer of layers) {
+    for (let start = 0; start < layer.length; start += fit) {
+      const row = layer.slice(start, start + fit)
+      row.forEach((node, i) => pos.set(node.id, { x: (width * (i + 0.5)) / row.length, y: y + ROW / 2 }))
+      y += ROW
+    }
+  }
+  return { pos, height: y, maxWidth: Math.min(200, width / fit - 20) }
+}
+
+// From the middle of one idea toward another, stopping at the edge of its box.
+function rim(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y
+  const t = Math.min(dx ? (a.w / 2 + 7) / Math.abs(dx) : Infinity, dy ? (a.h / 2 + 7) / Math.abs(dy) : Infinity)
+  return [a.x + dx * t, a.y + dy * t]
+}
+
+// One part opened: its ideas and the lines between them, the parts it links to, and a card
+// that reads out whatever is clicked.
+function drawPart(graph, parts, width, changed) {
+  const index = parts.findIndex(part => part.id === P.at)
+  const part = parts[index]
+  const ideas = graph.nodes.filter(node => partOf(node, parts) === part.id)
+  const ids = new Set(ideas.map(node => node.id))
+  const inside = graph.edges.filter(edge => ids.has(edge.from) && ids.has(edge.to))
+  const across = graph.edges.filter(edge => ids.has(edge.from) !== ids.has(edge.to))
+  const byId = new Map(graph.nodes.map(node => [node.id, node]))
+  const { pos, height, maxWidth } = placeIdeas(ideas, inside, width)
+  const enter = entering()
+  const nodes = ideas.map(node => {
+    const at = pos.get(node.id)
+    const { cls, delay } = enter(node.id)
+    const classes = ['pnode', isTested(node) ? node.state : '', node.importance === 3 ? 'core' : '', node.keystone ? 'keystone' : '', cls, changed.has(node.id) ? 'pulse' : ''].filter(Boolean).join(' ')
+    return `<button class="${classes}" data-node="${esc(node.id)}" style="left: ${at.x}px; top: ${at.y}px; max-width: ${maxWidth}px; animation-delay: ${delay}ms">${esc(node.name)}</button>`
+  }).join('')
+  const near = parts.map((other, i) => ({ other, i, count: across.filter(edge => [edge.from, edge.to].some(id => partOf(byId.get(id), parts) === other.id)).length })).filter(one => one.count && one.other.id !== part.id)
+  const chips = near.map(({ other, i, count }) => `<glass-btn size="sm" tone="quiet" data-go="${esc(other.id)}" label="${i < index ? '←' : '→'} ${esc(other.name)} · ${count}"></glass-btn>`).join('')
+  const head = parts.length === 1 ? '' : `<div class="phead"><glass-btn size="sm" tone="quiet" icon="back" icon-at="start" label="All parts" data-go=""></glass-btn><div><h3><span class="pnum">${index + 1} of ${parts.length}</span>${esc(part.name)}${part.where ? `<span class="pwhere">${esc(part.where)}</span>` : ''}</h3><p>${esc(part.sentence)}</p></div></div>`
+  $('parts').innerHTML = `${head}<div class="pscroll"><div class="pstage" style="height: ${height}px"><svg class="plinks" width="${width}" height="${height}"></svg>${nodes}</div></div><div class="pchips">${chips ? `Links to ${chips}` : ''}</div><div class="pdetail" id="pdetail"></div>`
+  const stage = $('parts').querySelector('.pstage')
+  const box = id => {
+    const el = stage.querySelector(`[data-node="${CSS.escape(id)}"]`)
+    return { ...pos.get(id), w: el.offsetWidth, h: el.offsetHeight }
+  }
+  const lines = inside.map(edge => {
+    const a = box(edge.from), b = box(edge.to)
+    const [x1, y1] = rim(a, b), [x2, y2] = rim(b, a)
+    const look = lookOf(edge)
+    const at = `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`
+    return `<g class="plink" data-edge="${esc(edgeKey(edge))}"><line ${at} stroke="${look.color}" stroke-width="1.6" stroke-dasharray="${look.dash}"${look.arrow ? ` marker-end="url(#pa-${look.arrow})"` : ''}/><line class="phit" ${at} stroke="transparent" stroke-width="14"/></g>`
+  }).join('')
+  stage.querySelector('.plinks').innerHTML = arrowDefs() + lines
+  select(P.sel)
+}
+
+// Lights what was clicked with everything joined to it, and reads it out in the card below.
+function select(sel) {
+  P.sel = sel
+  const graph = state.graph, parts = partsOf(graph)
+  if (!parts || P.at === null) return
+  const touches = edge => (sel?.node ? edge.from === sel.node || edge.to === sel.node : sel?.edge === edgeKey(edge))
+  const lit = new Set(sel?.node ? [sel.node] : [])
+  if (sel) graph.edges.filter(touches).forEach(edge => { lit.add(edge.from); lit.add(edge.to) })
+  $('parts').querySelectorAll('[data-node]').forEach(el => {
+    el.classList.toggle('sel', el.dataset.node === sel?.node)
+    el.classList.toggle('dim', Boolean(sel) && !lit.has(el.dataset.node))
+  })
+  const keys = new Set(graph.edges.filter(touches).map(edgeKey))
+  $('parts').querySelectorAll('[data-edge]').forEach(el => el.classList.toggle('dim', Boolean(sel) && !keys.has(el.dataset.edge)))
+  drawDetail(graph, parts, sel)
+}
+
+function drawDetail(graph, parts, sel) {
+  const isProbed = graph.nodes.some(isTested)
+  const byId = new Map(graph.nodes.map(node => [node.id, node]))
+  const nameOf = id => byId.get(id)?.name ?? id
+  let html = `<p class="pdhint">Click an idea or a line to read it.${isProbed ? ' Coloured ideas are the ones your answers have shown.' : ''}</p>`
+  if (sel?.node && byId.has(sel.node)) {
+    const node = byId.get(sel.node)
+    const links = graph.edges.filter(edge => edge.from === node.id || edge.to === node.id)
+    const items = links.map(edge => {
+      const other = edge.from === node.id ? edge.to : edge.from
+      const elsewhere = partOf(byId.get(other), parts) !== partOf(node, parts) ? ` <span>(${esc(parts.find(part => part.id === partOf(byId.get(other), parts))?.name ?? '')})</span>` : ''
+      const wrong = edge.held === 'wrong' && edge.claim ? `<em>Held wrong: ${esc(edge.claim)}</em>` : ''
+      return `<li><i style="background: ${lookFor(edge).color}"></i>${esc(edge.why || `${nameOf(edge.from)} → ${nameOf(edge.to)}`)}${elsewhere}${wrong}</li>`
+    }).join('')
+    const standing = isTested(node) ? node.state : 'untested'
+    const found = isProbed ? `<p class="pdstate ${standing}">${STATE_WORDS[standing]}${isTested(node) && node.note ? ` · ${esc(node.note)}` : ''}</p>` : ''
+    const keystone = node.keystone ? `<p class="pdhint">${node.keystone} other ideas rest on this one.</p>` : ''
+    html = `<div class="pdtitle"><b>${esc(node.name)}</b>${node.where ? `<span>${esc(node.where)}</span>` : ''}</div>${node.what ? `<p>${esc(node.what)}</p>` : ''}${found}${keystone}${items ? `<ul>${items}</ul>` : ''}`
+  } else if (sel?.edge) {
+    const edge = graph.edges.find(one => edgeKey(one) === sel.edge)
+    if (edge) {
+      const look = lookFor(edge)
+      const held = edge.held ? `<p class="pdstate ${edge.held === 'held' ? 'known' : edge.held === 'wrong' ? 'unknown' : ''}">${{ held: 'You make this step', missing: 'Not joined yet', wrong: `Held wrong: ${esc(edge.claim)}` }[edge.held]}</p>` : ''
+      html = `<div class="pdtitle"><b>${esc(nameOf(edge.from))} ${edge.kind === 'mixup' ? '↔' : '→'} ${esc(nameOf(edge.to))}</b><span class="pkind" style="color: ${look.color}">${look.label}</span></div>${edge.why ? `<p>${esc(edge.why)}</p>` : ''}${held}`
+    }
+  }
+  $('pdetail').innerHTML = `<glass-card card-class="pdglass" body-class="pdbody" tint="0.45">${html}</glass-card>`
+}
+
+function openPart(id) {
+  P.at = id
+  P.sel = null
+  P.mark = ''
+  drawParts()
+}
+
+// The key names only what the open part actually draws: its kinds of line, a line held wrong,
+// and the ring on an idea others rest on. The colours of ideas are named in the counts at the top.
+function drawKey() {
+  const graph = state.graph, parts = partsOf(graph)
+  if (!parts || P.at === null) { $('mapkey').innerHTML = ''; return }
+  const ideas = graph.nodes.filter(node => partOf(node, parts) === P.at)
+  const ids = new Set(ideas.map(node => node.id))
+  const inside = graph.edges.filter(edge => ids.has(edge.from) && ids.has(edge.to))
+  const line = look => `<svg width="22" height="8"><line x1="1" y1="4" x2="21" y2="4" stroke="${look.color}" stroke-width="1.8" stroke-dasharray="${look.dash}"/></svg>`
+  const kinds = Object.entries(LINK_LOOK).filter(([kind]) => inside.some(edge => (LINK_LOOK[edge.kind] ? edge.kind : '') === kind)).map(([, look]) => `<span>${line(look)}${look.label}</span>`)
+  if (inside.some(edge => edge.held === 'wrong')) kinds.push(`<span>${line({ color: '#ff6b62', dash: '' })}Held wrong</span>`)
+  if (ideas.some(node => node.keystone)) kinds.push('<span><i class="ringkey"></i>Others rest on it</span>')
+  $('mapkey').innerHTML = kinds.join('')
+}
+
+// The line at the top: the map's title, then its size, then (once the probe has tested anything)
+// how many ideas are known, partly known and missed, each with its colour. While Claude is still
+// writing the map, it says so.
+function drawHud() {
+  const graph = state.graph
+  const title = graph?.title ? `<b>${esc(graph.title)}</b>` : ''
+  if (!graph?.nodes?.length) { $('maphud').innerHTML = title; return }
+  if (state.mode === 'practice' && state.mapVersion) {
+    const { answered = 0, correct = 0, bank = 0 } = state.practice ?? {}
+    $('maphud').innerHTML = title + (answered ? `${answered} answered · ${Math.round((correct / answered) * 100)}% right · ${bank} questions` : `${bank} questions ready`)
+    return
+  }
+  const ideas = graph.nodes
+  const parts = partsOf(graph)
+  const size = `${parts.length > 1 ? `${parts.length} parts · ` : ''}${ideas.length} idea${ideas.length === 1 ? '' : 's'}`
+  if (state.busy && !state.mapVersion) { $('maphud').innerHTML = `${title}<span class="shimmer">Mapping the topic</span> · ${size}`; return }
+  const tally = name => ideas.filter(node => node.state === name).length
+  const counts = ideas.some(isTested) ? ['known', 'partial', 'unknown'].map(name => `<span class="hudcount"><i class="${name}"></i>${tally(name)} ${{ known: 'known', partial: 'partly', unknown: 'missed' }[name]}</span>`).join('') : ''
+  $('maphud').innerHTML = title + size + counts
+}
+
+$('parts').addEventListener('click', e => {
+  const go = e.target.closest('[data-go]')
+  if (go) return openPart(go.dataset.go || null)
+  const card = e.target.closest('[data-part]')
+  if (card) return openPart(card.dataset.part)
+  const node = e.target.closest('[data-node]')
+  if (node) return select(P.sel?.node === node.dataset.node ? null : { node: node.dataset.node })
+  const edge = e.target.closest('[data-edge]')
+  if (edge) return select(P.sel?.edge === edge.dataset.edge ? null : { edge: edge.dataset.edge })
+  if (e.target.closest('.pscroll')) select(null)
+})
+$('parts').addEventListener('keydown', e => {
+  const card = e.target.closest?.('[data-part]')
+  if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPart(card.dataset.part) }
+})
+// Dragging the panel wider redraws the map at most once a frame.
+let partsFrame = 0
+new ResizeObserver(() => {
+  cancelAnimationFrame(partsFrame)
+  partsFrame = requestAnimationFrame(drawParts)
+}).observe($('panel'))
+
+
+// HISTORY: earlier sessions, listed on the home screen and reopened in place.
+
+async function loadHistory() {
+  try {
+    history = await (await fetch('/history', { signal: AbortSignal.timeout(15_000) })).json()
+  } catch {
+    history = []
+  }
+  drawHistory()
+}
+
+function ago(time) {
+  const minutes = Math.round((Date.now() - time) / 60000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.round(hours / 24)
+  if (days < 7) return `${days}d ago`
+
+  return new Date(time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+// Where a session stands: a short stage name and the numbers behind it.
+function historyStatus(row) {
+  const known = row.nodes ? `${row.known} of ${row.nodes} known` : ''
+  if (row.stage === 'lesson') return { stage: 'Probe done', done: true, detail: known }
+  if (row.answered) return { stage: 'Probing', detail: [`${row.answered} question${row.answered === 1 ? '' : 's'}`, known].filter(Boolean).join(' · ') }
+  if (row.nodes) return { stage: 'Mapped', detail: `${row.nodes} concepts` }
+
+  return { stage: 'Scoping', detail: '' }
+}
+
+function drawHistory() {
+  const box = $('history')
+  box.hidden = history.length === 0
+  if (box.hidden) return
+  const rows = isHistoryOpen ? history : history.slice(0, 6)
+  box.innerHTML = `<h2>Recent</h2><div class="hlist">${rows.map(row => {
+    const status = historyStatus(row)
+
+    return `
+    <button class="hrow" data-open="${esc(row.id)}" title="${esc(row.title)}">
+      <span class="htitle">${esc(row.title)}</span>
+      <span class="hmeta"><span class="hstage${status.done ? ' done' : ''}">${status.stage}</span><span class="hdetail">${status.detail ? ` · ${esc(status.detail)}` : ''}</span> · ${esc(ago(row.updatedAt))}</span>
+    </button>`
+  }).join('')}</div>${history.length > rows.length ? `<button class="hmore" id="hmore">Show all ${history.length}</button>` : ''}`
+  markHistoryFade()
+}
+
+// Fade the last row while more rows are below. This only toggles a class; it
+// never changes a size, so scrolling and redraws stay steady.
+function markHistoryFade() {
+  const list = $('history').querySelector('.hlist')
+  if (list) list.classList.toggle('fades', list.scrollTop + list.clientHeight < list.scrollHeight - 2)
+}
+addEventListener('resize', markHistoryFade)
+$('history').addEventListener('scroll', markHistoryFade, { capture: true, passive: true })
+
+$('history').addEventListener('click', async e => {
+  if (e.target.closest('#hmore')) { isHistoryOpen = true; drawHistory(); return }
+  const row = e.target.closest('[data-open]')
+  if (!row) return
+  row.disabled = true
+  pendingOpen = row.dataset.open
+  const response = await post('/open', { id: row.dataset.open })
+  if (!response.ok) {
+    pendingOpen = null
+    row.disabled = false
+    $('hint').textContent = (await response.json().catch(() => ({}))).error ?? 'That session could not be opened.'
+    $('hint').classList.add('warn')
+  }
+})
+
+function revealEverything() {
+  for (const item of state.items) if (item.kind === 'assistant') shown.set(item.id, item.text.length)
+}
+
+// "/blackboardlm-learn:start binary search" opens the window at /?topic=binary%20search. The topic
+// waits in the box on the home screen, so the learner still sees Recent and sends it when ready.
+// If another session is open, the window goes home first, unless Claude is mid-answer.
+let startTopic = new URLSearchParams(location.search).get('topic')?.trim() || null
+// Files given to the start command are attached here, once, on the home screen.
+let startFiles = new URLSearchParams(location.search).get('attach') === '1'
+let leavingForTopic = false
+// window.history: this page's own `history` is the Recent list.
+if (startTopic !== null || startFiles) window.history.replaceState(null, '', location.pathname)
+
+async function attachStartFiles() {
+  try {
+    const response = await post('/attach-pending')
+    if (!response.ok) throw new Error('old server')
+    const { files, session } = await response.json()
+    for (const file of files ?? []) uploads.push({ key: crypto.randomUUID(), name: file.name, size: file.size, status: 'ready', progress: 100, pages: file.pages, path: file.path, message: '', session: session ?? undefined, fromStart: true })
+    drawTiles()
+    input.focus()
+  } catch {
+    say('Could not attach your file. Add it with the + button.', true)
+  }
+}
+
+function placeStartTopic() {
+  if (startTopic === null && !startFiles) return
+  if (state.items.length > 0) {
+    if (state.busy) { startTopic = null; startFiles = false }
+    else if (!leavingForTopic) { leavingForTopic = true; goHome() }
+    return
+  }
+  if (startFiles) { startFiles = false; attachStartFiles() }
+  if (startTopic === null) return
+  input.value = startTopic
+  startTopic = null
+  grow()
+  input.focus()
+  input.setSelectionRange(input.value.length, input.value.length)
+}
+
+function takeState(next) {
+  const wasEmpty = state.items?.length === 0
+  state = next
+  // A file waiting in the box belongs to the session it was added to. This window can end up
+  // showing another session without having sent anything itself: a second window was opened and
+  // the chat was started there, or the server was restarted overnight. The file is then either
+  // already sent or not in this session's folder at all, so it is taken out of the box.
+  //  - added to a different session than the one now showing, or
+  //  - put here by the start command, and the session's first message has just arrived from
+  //    somewhere else (when this window sends it, the box is already empty by now).
+  const stillWaiting = uploads.filter(file => file.status !== 'ready' || !((typeof file.session === 'string' && file.session !== state.session) || (file.fromStart && wasEmpty && state.items.length > 0)))
+  if (stillWaiting.length !== uploads.length) { uploads = stillWaiting; drawTiles() }
+  // A reopened session starts from a clean page: no drafts, no old map, all text shown.
+  const isOpened = pendingOpen !== null && state.session === pendingOpen
+  if (isOpened) {
+    pendingOpen = null
+    draft = { cardId: null, pick: null, confidence: null }
+    uploads = []
+    drawTiles()
+    toggled.clear()
+    shown.clear()
+    stick = true
+  }
+  if (state.items.length === 0 && (isFirstState || !wasEmpty)) loadHistory()
+  const total = state.items.reduce((sum, item) => sum + (item.kind === 'assistant' ? item.text.length : 0), 0)
+  if (total > lastTextLength) lastTextAt = Date.now()
+  lastTextLength = total
+  // Text that was already there on load, or that a stop cut off, appears at once.
+  if (isFirstState || isOpened || document.hidden || state.items.at(-1)?.kind === 'stopped') revealEverything()
+  render()
+  if (isOpened) P.identity = null
+  const hasMap = Boolean(state.graph?.nodes?.length)
+  if (isFirstState || isOpened || !hasMap) mapOpened = hasMap
+  else if (!mapOpened && innerWidth >= 760) { mapOpened = true; setPanel(true) }
+  drawParts()
+  if (isFirstState) { isFirstState = false; requestAnimationFrame(() => log.classList.add('settled')) }
+  placeStartTopic()
+}
+
+// LIVE UPDATES. The server pushes every change down one connection that stays open for as long
+// as the window does. Chrome allows only six connections to one address, shared by all of its
+// windows, so with six BlackboardLM windows open (minimized ones count) every connection was
+// taken: a new window could not load its list or send an answer, and looked blank or dead.
+// Now only the newest window stays connected. Opening one tells the others to let go, and each
+// of those shows a note with a button to take over again.
+const windows = 'BroadcastChannel' in window ? new BroadcastChannel('blackboardlm-window') : null
+const windowId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+let stream = null
+let connectedAt = 0
+let lostTimer = 0
+
+const AWAY = {
+  paused: ['This window is paused', 'BlackboardLM is open in a newer window, and only one window is live at a time. Nothing here is lost.', 'Use this window'],
+  lost: ['Not connected', 'BlackboardLM is not running. In Claude Code, run <code>/blackboardlm-learn:start</code>. Your sessions are saved.', 'Try again'],
+}
+
+function showAway(kind) {
+  const [title, text, button] = AWAY[kind]
+  $('awayTitle').textContent = title
+  $('awayText').innerHTML = text
+  $('resume').label = button
+  $('away').hidden = false
+}
+
+function connect() {
+  clearTimeout(lostTimer)
+  lostTimer = 0
+  $('away').hidden = true
+  stream?.close()
+  connectedAt = Date.now()
+  windows?.postMessage({ live: windowId, at: connectedAt })
+  stream = new EventSource('/events?window=1')
+  stream.onmessage = event => {
+    clearTimeout(lostTimer)
+    lostTimer = 0
+    $('away').hidden = true
+    takeState(JSON.parse(event.data))
+  }
+  // The browser retries by itself. If it is still not back after a few seconds the server has
+  // stopped, and saying so beats a window that looks alive but does nothing.
+  stream.onerror = () => { if (!lostTimer) lostTimer = setTimeout(() => showAway('lost'), 4000) }
+}
+
+function stepAside() {
+  if (stream === null) return
+  clearTimeout(lostTimer)
+  lostTimer = 0
+  stream.close()
+  stream = null
+  endDictation(false)
+  showAway('paused')
+}
+
+// A window that connected after this one takes over. Two opened at the same instant cannot
+// both step aside: the later one, or on a tie the one with the larger id, stays.
+windows?.addEventListener('message', event => {
+  const { live, at } = event.data ?? {}
+  if (!live || live === windowId) return
+  if (at > connectedAt || (at === connectedAt && live > windowId)) stepAside()
+})
+$('resume').onclick = connect
+connect()
+
+// Reveals text word by word at a steady pace, speeding up only if it falls behind.
+let budget = 0
+let lastFrame = performance.now()
+function frame(now) {
+  const seconds = Math.min((now - lastFrame) / 1000, 0.1)
+  lastFrame = now
+  const item = state.items.find(isRevealing)
+  if (item) {
+    const count = shown.get(item.id) ?? 0
+    const backlog = item.text.length - count
+    budget += seconds * (60 + backlog * 1.5)
+    if (budget >= 1) {
+      let target = Math.min(count + Math.floor(budget), item.text.length)
+      budget -= Math.floor(budget)
+      const space = item.text.slice(target).search(/\s/)
+      target = space === -1 ? item.text.length : target + space
+      shown.set(item.id, target)
+      if (target >= item.text.length) render()
+      else paintAssistant(item, nodes.get(item.id))
+    }
+  }
+  if (stick && !document.body.classList.contains('empty')) {
+    const bottom = scroller.scrollHeight - scroller.clientHeight
+    const gap = bottom - scroller.scrollTop
+    if (gap > 0.5) scroller.scrollTop += gap > 400 ? gap - 400 : Math.max(1, gap * 0.22)
+  }
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+
+setInterval(() => {
+  if (state.busy) drawWorking()
+  if (state.items.some(item => item.kind === 'activity' && item.endedAt === null)) renderLog()
+}, 1000)
+</script>
+</body>
+</html>

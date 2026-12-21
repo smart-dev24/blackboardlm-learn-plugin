@@ -1,0 +1,13 @@
+{
+  "name": "blackboardlm-learn-local",
+  "owner": {
+    "name": "BlackboardLM"
+  },
+  "plugins": [
+    {
+      "name": "blackboardlm-learn",
+      "source": "./",
+      "description": "Opens the BlackboardLM learning window, with Claude running in the background."
+    }
+  ]
+}

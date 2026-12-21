@@ -1,0 +1,8 @@
+{
+  "name": "blackboardlm-learn",
+  "version": "0.4.31",
+  "description": "Opens the BlackboardLM learning window: Claude maps a topic, probes what you understand, draws a knowledge map and writes your course. Also writes each next chapter from your answers.",
+  "author": {
+    "name": "BlackboardLM"
+  }
+}

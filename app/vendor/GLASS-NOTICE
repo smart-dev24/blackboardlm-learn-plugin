@@ -1,0 +1,7 @@
+glass.js and glass.css are built by glass/build.mjs. They pack:
+
+- Liquid Glass (https://liquidglass.onemorethink.dev, https://github.com/bilalgursen/liquid-glass), MIT License.
+  The components are used as published, unchanged.
+- UI SDK (@ui-sdk/core, @ui-sdk/react, https://ui-sdk.dev), Apache License 2.0.
+- React and React DOM, MIT License, Copyright (c) Meta Platforms, Inc. and affiliates.
+- Tailwind CSS (the utility classes in glass.css), MIT License.

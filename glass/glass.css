@@ -1,0 +1,18 @@
+/* What goes into app/vendor/glass.css: Tailwind's utility classes for the Liquid Glass kit and
+   for bridge.tsx, and nothing else. Tailwind's page reset is left out on purpose, because the
+   probing window has its own styles. SITE and PLUGIN are filled in by build.mjs. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@custom-variant dark (&:where(.dark, .dark *));
+@source "SITE/src/components/liquid-glass";
+@source "PLUGIN/glass/bridge.tsx";
+
+/* The custom tags of bridge.tsx. Each is only a holder for the kit's own element. */
+glass-btn, glass-tabs { display: inline-flex; flex: none; }
+glass-range { display: block; }
+glass-card { display: contents; }
+glass-btn[hidden], glass-tabs[hidden], glass-range[hidden], glass-card[hidden] { display: none; }
+[data-glass-slot] { display: contents; }
+/* A glass button that is a link looks like the other buttons. */
+glass-btn a { text-decoration: none; }

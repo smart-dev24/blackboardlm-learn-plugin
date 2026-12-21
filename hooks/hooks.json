@@ -1,0 +1,20 @@
+{
+  "description": "Opens the BlackboardLM window the moment /blackboardlm-learn:start is entered, before the model runs, so an attached file goes straight to the window instead of being read in the chat. UserPromptSubmit catches the command when it is not the first thing in the message (a file dropped in before it), which Claude Code does not treat as a command.",
+  "hooks": {
+    "UserPromptExpansion": [
+      {
+        "matcher": "blackboardlm-learn:start",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/hook-start.mjs\"", "timeout": 30 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/hook-start.mjs\"", "timeout": 30 }
+        ]
+      }
+    ]
+  }
+}
