@@ -24,26 +24,42 @@ Part 1 is how to teach. Part 2 is the exact format. Part 3 is a short example.
   lesson being written gets its videos written now; later lessons are written later, after the
   learner has finished this one.
 
-## Every video has the same four chapters
+## Every video has the same three chapters
 
-Name them exactly, on the first step of each: `"The idea"`, `"Watch one"`, `"Your turn"`,
-`"One more"`.
+Name them exactly, on the first step of each: `"The idea"`, `"Watch one"`, `"Your turn"`.
+The learner solves **one** problem on their own, and then the video is done. Never add a second
+problem for them ("One more", a harder card, a bonus).
 
-1. **The idea.** Taught in full, in chalk, **one small thing per step**: a step says one thing
-   and puts one thing on the board. Start from a concrete case with real numbers, then name the
-   idea, then show it working on that case piece by piece. Show all work: every multiplication,
-   every substitution, written as its own step. Nothing arrives in a bunch. When a figure from
-   their material shows the idea, put it up and **teach on it**: draw on it (see "Drawing on a
-   picture") as you name each part, in the same step you say it. Never only describe a figure
-   you could point at. End this chapter with the idea in one line on the board.
+1. **The idea.** The learner only watches here, so it has to earn being watched. It is short:
+   **8 to 12 steps, at most about 270 words of captions** (about a minute and a half), in four
+   beats, always in this order. See "The idea, beat by beat" below.
+   - **The hook** (step 1): what goes wrong, or cannot be done, without this idea.
+   - **Show it happening** (2 to 4 steps): the case drawn on the board and made to move.
+   - **Explain it** (3 to 6 steps): the idea named and worked on that same case.
+   - **One line** (the last step): the idea in one line on the board.
 2. **Watch one.** A problem card is pulled up and the teacher solves it, thinking aloud:
-   - read what it gives (ring each given, one per step; draw on its picture or drawing where
-     it matters),
+   - **say the problem out loud first.** The learner has only just seen the card and has had
+     no time to read it. The step that pulls it up, and the next one if it needs it, tells them
+     the whole problem in plain words: what the situation is, what is given, and what is asked
+     ("Here is a row of six particles, 8 pixels apart. One frame takes 50 milliseconds. We have
+     to find how far the first particle moves."). Solve nothing in these steps. Never "Here is
+     a problem" or "Let's solve this one" with the problem left unsaid,
+   - then go through what it gives (ring each given, one per step; draw on its picture or
+     drawing where it matters),
    - write the working in chalk on the blackboard beside or under the card, one line per step (`note`),
    - work every number, one per step,
-   - write the answer where the card asks for it, in red pen,
-   - then name **the trap**: the slip people make on this kind of problem and what it gives.
-3. **Your turn.** A new card, a little different. Step 1 pulls it up. Step 2 is the stop:
+   - write the answer where the card asks for it, in red pen. The problem ends there, on its
+     answer.
+
+   **Never add a warning after the problem is solved**, and never say "the trap", "the trap
+   is" or "a common mistake is". If there is a slip people make on this kind of problem, say
+   it at the step of the working where it would happen, as part of doing that step ("We add
+   the 4 left over here, not a fresh 20. Starting fresh would give 2 steps, and the answer is
+   3.").
+3. **Your turn.** A new card that is a simple extension of the one just solved: the same kind
+   of problem, done the same way, with one thing changed (other numbers, another row, the next
+   case along). Not a harder problem and not a twist: if they followed "Watch one", they can do
+   it. Step 1 pulls it up. Step 2 is the stop:
    `"yours": true`, and its `say` hands over the board as an instruction that says exactly what
    to put down and where, and when they are done ("Your turn. Write a 0 or a 1 in each empty
    box of the Z column. When all four are filled, press play and I'll fill in mine." or "Your
@@ -53,16 +69,63 @@ Name them exactly, on the first step of each: `"The idea"`, `"Watch one"`, `"You
    Then the teacher solves it in full, the same careful way, and the last step asks "Did you
    get 9? If you got 10, ..." naming the likely slip and why it is wrong. The player then asks
    the learner whether they got it; that answer is how the next lesson knows where they are.
-4. **One more.** A harder card or a twist (compare two cases, work backwards, find a mistake,
-   a case where the rule bends). Same shape: pull it up, a `yours` stop, the full solution, the "did you get"
-   step. Then one step saying the idea in one sentence, and a last step beginning
-   **"Next:"** that says what the next video does.
+   The video then ends in two steps: one saying the idea in one sentence, and a last step
+   beginning **"Next:"** that says what the next video does.
 
-When the skill is **making** something (a circuit, a diagram, a table, a derivation), fade the
-help across the three cards: in "Watch one" the teacher makes all of it, in "Your turn" the card
-shows it half made and the learner finishes it, in "One more" the learner makes all of it.
+When the skill is **making** something (a circuit, a diagram, a table, a derivation), the
+teacher makes one in "Watch one" and the learner makes one like it in "Your turn".
 
-A video is usually 40 to 80 steps and 6 to 9 minutes.
+A video is usually 25 to 50 steps and 3 to 6 minutes.
+
+## The idea, beat by beat
+
+A long explanation before the first problem is the part learners stop watching. Hold their
+attention the way a good short video does: say at once why this matters, show it instead of
+describing it, and stop as soon as they have what the first card needs.
+
+**1. The hook: the first caption.** One or two sentences that say what goes wrong, what cannot
+be done, or what is surprising, in a concrete case with a real number. It makes the learner want
+the rest of the video.
+
+- "Your water will explode the first time your laptop lags for a tenth of a second. Here is why."
+- "A gate forgets its inputs the moment they change. Wire two gates into each other, and they
+  remember a bit after the input is gone."
+- "A robot that counts only its next reward will walk straight past a jackpot two moves away."
+
+Never open by naming the topic ("This video is about...", "Now we look at...", "A step moves
+every particle..."), with a definition ("A latch is a circuit that..."), or with what the
+learner did before ("You have used..."). The hook must be true and be about this video's idea.
+Plain words, no hype ("amazing", "you won't believe").
+
+**2. Show it happening: 2 to 4 steps.** Draw the case from the hook and make it move, with its
+numbers on it. First the thing going right, then the thing going wrong, then the fix working on
+the same picture. The learner should see the problem, not be told there is one.
+
+- **Something on the board changes in every step**: a thing moves (`move`), dots travel along
+  an arrow (`send`), a number counts down (`retext`), a part turns red (`alarm`) or lights up
+  (`light`). A step that only adds one more line of writing means the picture is missing.
+- If the idea has a shape (particles, a circuit, a grid, a queue, a curve), draw that shape
+  and act on it. Writing a sum about it is not showing it.
+- When a figure from their material shows the idea, put it up and **teach on it**: draw on it
+  (see "Drawing on a picture") as you name each part, in the same step you say it. Never only
+  describe a figure you could point at.
+
+**3. Explain it: 3 to 6 steps.** Now name the idea and show how it works, on the same case,
+**one small thing per step**: a step says one thing and puts one thing on the board. Show all
+work: every multiplication and every substitution is its own step, with real numbers. If the
+first two beats leave a question hanging ("but frames come in uneven lengths, so how..."), say
+it out loud as the bridge into this beat.
+
+- **Everything the first card uses is taught here**: every word, every symbol and every rule
+  that "Watch one" relies on. The learner should meet nothing new on a card except its numbers.
+- **Leave the rest out.** A guard, a special case, a second example or a detail that only one
+  card needs is explained on that card, in a step of its own just before it is used. It is not
+  part of the idea.
+
+**4. One line.** End this chapter with the idea in one line on the board, in the accent colour.
+
+Before you keep it, read the chapter as someone scrolling past: would the first sentence stop
+you, and does something happen on the board in every step after it?
 
 ## Captions
 
@@ -126,8 +189,8 @@ as big as its contents need and no bigger, and the rest of the board stays black
   sentence what you must write or draw, and would you know when you were done? Is every
   thing its words name drawn on it? If not, rewrite it.
 
-**Kinds of task.** Choose the kind that is the skill, and do not make all three cards of a
-video the same kind unless you are fading the help:
+**Kinds of task.** Choose the kind that is the skill. Both cards of a video are the same kind,
+so "Your turn" asks for what "Watch one" just showed:
 
 - *Draw it*: make the thing from its description (a circuit from its table, a graph from its rule).
 - *Finish it*: the card shows it half made; complete it.
@@ -146,13 +209,14 @@ wording. A figure cut from their material may be a card's `picture` when the rea
 matters. Log what you drew on in `course/used.json`, as the message says.
 
 - **Work out every number before you write it**, with the calculator command the message gives
-  you. Also work out the slip's answer for each trap and each "did you get" step.
+  you. Also work out the slip's answer wherever you name a slip, and for each "did you get" step.
 - A problem the learner solves must be solvable with only what the video taught.
 
 ## The next lessons
 
-- The first video of a later lesson opens "The idea" with one or two steps linking back ("Last
-  time we worked out a return for three rewards..."). No separate recap video.
+- The first video of a later lesson links back in one or two steps straight after its hook
+  ("Last time we worked out a return for three rewards..."). The hook still comes first. No
+  separate recap video.
 - Where the learner said "not quite" after a "your turn", or asked about something, go slower
   and more concretely on that idea when it is used again, and give it one more worked case. Never
   mention what they got wrong.
@@ -191,7 +255,7 @@ matters. Log what you drew on in `course/used.json`, as the message says.
 - `title`: as in the outline.
 - `node`: the id of the idea on the knowledge map (`knowledge-graph.json`) this video teaches,
   copied exactly. It is how the learner's "got it" or "not quite" reaches the map.
-- `cards`: every problem card the video shows (usually three).
+- `cards`: every problem card the video shows (usually two).
 - `steps`: in order.
 
 ## A step
@@ -290,11 +354,14 @@ anything with subscripts, Greek letters, powers or fractions; leave plain number
 { "op": "clear", "keep": ["title"] }             // wipe the board, except these
 { "op": "retext", "id": "sum", "text": "$G = 7$" }
 { "op": "move", "id": "b1", "to": { "x": 300, "y": 270 } }
+{ "op": "send", "along": ["a1"], "count": 3, "tone": "good" }   // dots travel along arrows
 { "op": "wait", "ms": 800 }
 ```
 
 Moves in a step run one after another. `"with": true` starts a move together with the one
-before it; `"gap": 150` delays it. A move may only use an id an earlier move drew.
+before it; `"gap": 150` delays it. A move may only use an id an earlier move drew. A `draw` or a
+`move` may give `"dur"`, how long it takes in milliseconds: a short one (250 to 400) for a
+sudden jump, a longer one for a slow slide. `send` only travels along arrows already drawn.
 
 `{ "op": "cell", "id": "z1", "table": "tt", "at": { "cell": [1, 2] }, "text": "0" }` writes in an
 empty cell of a chalk table. Without `text` it draws a ring instead, and `at` may also be
@@ -469,9 +536,10 @@ Step 14: ...`. Steps count from 1 within each video. Fix each one in the chapter
 
 # Part 3. A short example
 
-The start of a video and its "Your turn": the card, the stop, and the solution. A real video
-has many more steps in "The idea" (it would draw the latch in chalk and teach on it, one gate
-at a time), and a "Watch one" and a "One more", as Part 1 says. Notice that the card draws the
+The start of a video and its "Your turn": the card, the stop, the solution, and the two steps that end the video. A real video
+has all four beats of "The idea" (after this hook it would draw the latch in chalk, send a 0
+into S and show a staying 1 after S goes back, then explain it one gate at a time), and a
+"Watch one", as Part 1 says. Notice that the card draws the
 latch again, in full, although the video has just taught it, and that the working is in chalk
 under the card.
 
@@ -483,7 +551,7 @@ under the card.
     {"fit": true, "id": "latch-turn", "number": 6, "text": "This R-S latch is holding a = 0. Then S and R change step by step, as in the table. Fill in the stored bit a after each step.", "drawing": {"height": 215, "svg": "<text x=\"16\" y=\"41\" font-size=\"19\" text-anchor=\"middle\" fill=\"#111\" stroke=\"none\">S</text><polyline points=\"30,35 190,35\" fill=\"none\" stroke=\"#111\" stroke-width=\"2\" stroke-linejoin=\"round\"/><path d=\"M190 20 H230 A30 30 0 0 1 230 80 H190 Z\" fill=\"none\" stroke=\"#111\" stroke-width=\"2\" stroke-linejoin=\"round\"/><circle cx=\"265\" cy=\"50\" r=\"5\" fill=\"#fff\" stroke=\"#111\" stroke-width=\"2\"/><polyline points=\"270,50 400,50\" fill=\"none\" stroke=\"#111\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"414\" y=\"56\" font-size=\"19\" text-anchor=\"middle\" fill=\"#111\" stroke=\"none\">a</text><text x=\"16\" y=\"191\" font-size=\"19\" text-anchor=\"middle\" fill=\"#111\" stroke=\"none\">R</text><polyline points=\"30,185 190,185\" fill=\"none\" stroke=\"#111\" stroke-width=\"2\" stroke-linejoin=\"round\"/><path d=\"M190 140 H230 A30 30 0 0 1 230 200 H190 Z\" fill=\"none\" stroke=\"#111\" stroke-width=\"2\" stroke-linejoin=\"round\"/><circle cx=\"265\" cy=\"170\" r=\"5\" fill=\"#fff\" stroke=\"#111\" stroke-width=\"2\"/><polyline points=\"270,170 400,170\" fill=\"none\" stroke=\"#111\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"414\" y=\"176\" font-size=\"19\" text-anchor=\"middle\" fill=\"#111\" stroke=\"none\">b</text><circle cx=\"330\" cy=\"50\" r=\"3.5\" fill=\"#111\"/><polyline points=\"330,50 330,85 150,125 150,155 190,155\" fill=\"none\" stroke=\"#111\" stroke-width=\"2\" stroke-linejoin=\"round\"/><circle cx=\"330\" cy=\"170\" r=\"3.5\" fill=\"#111\"/><polyline points=\"330,170 330,135 150,95 150,65 190,65\" fill=\"none\" stroke=\"#111\" stroke-width=\"2\" stroke-linejoin=\"round\"/>"}, "table": {"heads": ["step", "S", "R", "a"], "rows": [["start", "1", "1", "0"], ["1", "0", "1", ""], ["2", "1", "1", ""], ["3", "1", "0", ""], ["4", "1", "1", ""]], "widths": [0.25, 0.25, 0.25, 0.25]}}
   ],
   "steps": [
-    {"chapter": "The idea", "say": "A latch is a small circuit that remembers one bit. This one is built from two gates, and each gate's output feeds back into the other.", "do": [{"op": "draw", "item": {"kind": "text", "id": "i-title", "text": "The R-S latch", "x": 600, "y": 90, "size": 44, "align": "middle"}}]},
+    {"chapter": "The idea", "say": "A gate forgets its inputs the moment they change. Wire two gates into each other, and they remember a bit after the input is gone.", "do": [{"op": "draw", "item": {"kind": "text", "id": "i-title", "text": "The R-S latch", "x": 600, "y": 90, "size": 44, "align": "middle"}}]},
     {"say": "Its stored bit is the output a. Pulling S down to 0 sets a to 1. Pulling R down to 0 clears a to 0. With both at 1, it keeps what it has.", "do": [{"op": "draw", "item": {"kind": "text", "id": "i-set", "text": "S = 0:  a becomes 1", "x": 600, "y": 260, "size": 34, "align": "middle"}}, {"op": "draw", "item": {"kind": "text", "id": "i-clr", "text": "R = 0:  a becomes 0", "x": 600, "y": 330, "size": 34, "align": "middle"}}, {"op": "draw", "item": {"kind": "text", "id": "i-keep", "text": "both 1:  a stays as it is", "x": 600, "y": 400, "size": 34, "align": "middle", "tone": "accent"}}]},
 
     {"chapter": "Your turn", "say": "An R-S latch remembers one bit, the output a. Its two inputs change at each step, and what it stores can change with them.", "do": [{"op": "card", "card": "latch-turn"}]},
@@ -492,7 +560,9 @@ under the card.
     {"say": "Step 2: S goes back to 1, and R is 1. With both at 1, each gate just passes on the flipped output of the other, so nothing changes. The latch keeps its 1.", "do": [{"op": "fade", "id": ["o-s", "o-a"]}, {"op": "note", "id": "o-n1", "text": "both 1:  a keeps its value", "row": 1}, {"op": "pen", "id": "o-2", "card": "latch-turn", "at": {"cell": [2, 3]}, "text": "1"}]},
     {"say": "Step 3: R drops to 0. Now the bottom gate has a 0 coming in, so b is 1. The top gate then sees two 1s, S and b, so a is 0.", "do": [{"op": "pen", "id": "o-r", "card": "latch-turn", "at": {"spot": [0.228, 0.814], "on": "drawing"}, "text": "0", "size": 22}, {"op": "pen", "id": "o-b", "card": "latch-turn", "at": {"spot": [0.772, 0.744], "on": "drawing"}, "text": "1", "size": 22}, {"op": "note", "id": "o-n2", "text": "R = 0:  a is cleared to 0", "row": 2}, {"op": "pen", "id": "o-3", "card": "latch-turn", "at": {"cell": [3, 3]}, "text": "0"}]},
     {"say": "Step 4: both are 1 again, so the latch keeps the 0.", "do": [{"op": "fade", "id": ["o-r", "o-b"]}, {"op": "pen", "id": "o-4", "card": "latch-turn", "at": {"cell": [4, 3]}, "text": "0"}]},
-    {"say": "Did you get 1, 1, 0, 0? If you wrote 0 at step 2, remember that both inputs at 1 changes nothing. The latch keeps the 1 from step 1.", "do": []}
+    {"say": "Did you get 1, 1, 0, 0? If you wrote 0 at step 2, remember that both inputs at 1 changes nothing. The latch keeps the 1 from step 1.", "do": []},
+    {"say": "So a latch is two gates feeding each other. A 0 on S sets the bit, a 0 on R clears it, and with both at 1 it remembers.", "do": []},
+    {"say": "Next: a latch that only listens while a clock line is 1.", "do": []}
   ]
 }
 ```

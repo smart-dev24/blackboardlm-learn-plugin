@@ -129,6 +129,12 @@
   .coursecard[hidden] { display: none; }
   .coursecard .cctext { flex: 1 1 240px; min-width: 0; }
   .ccacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  /* Which Claude writes the course: a small choice beside the button that starts the writing. */
+  .ccmodel { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); }
+  .ccmodel button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 999px; font-size: 13px; color: var(--dim); transition: background .14s, color .14s; }
+  .ccmodel button:hover { color: #fff; }
+  .ccmodel button.on { background: rgba(255, 255, 255, 0.16); color: #fff; font-weight: 550; }
+  .ccmodel button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offset: 1px; }
   .cctext b { display: block; font-weight: 600; }
   .cctext span { display: block; margin-top: 2px; font-size: 14px; color: var(--dim); }
   .coursecard.bad .cctext b { color: var(--red); }
@@ -347,6 +353,47 @@
   .hudcount i.known { background: var(--green); }
   .hudcount i.partial { background: #eab308; }
   .hudcount i.unknown { background: var(--red); }
+  /* The night sky: the same map as a picture. One star per idea, one constellation per part. */
+  .sky { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+  .sky[hidden] { display: none; }
+  .sky svg { display: block; width: 100%; height: 100%; }
+  .sky .star { transition: r .6s cubic-bezier(.2,1,.35,1), fill .5s; }
+  .sky .star.unlit { animation: skyTwinkle 4.6s ease-in-out infinite; }
+  .sky .halo { transition: r .7s cubic-bezier(.2,1,.35,1), opacity .6s; pointer-events: none; }
+  .sky .ring { fill: none; stroke-width: 1.3; opacity: 0; pointer-events: none; }
+  .sky .ring.go { animation: skyRing 1.15s ease-out; }
+  .sky .wire { fill: none; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 1s ease-out, stroke-opacity .6s, stroke .6s; pointer-events: none; }
+  .sky .lbl { font: 500 11.5px var(--sans); fill: rgba(255, 255, 255, 0.74); pointer-events: none; transition: opacity .7s, fill .5s; }
+  .sky .lbl.faint { fill: rgba(255, 255, 255, 0.4); }
+  .sky .plbl { font: 600 12.5px var(--sans); letter-spacing: .01em; fill: rgba(255, 255, 255, 0.5); pointer-events: none; transition: opacity .9s; }
+  .sky .wait .lbl, .sky .plbl.wait { opacity: 0; }
+  .sky .hit { fill: transparent; cursor: default; }
+  .sky .enter { animation: skyIn .7s ease-out both; }
+  @keyframes skyTwinkle { 50% { opacity: .5; } }
+  @keyframes skyRing { from { opacity: .9; r: 4px; } to { opacity: 0; r: 38px; } }
+  @keyframes skyIn { from { opacity: 0; } }
+  .skytip { position: absolute; z-index: 3; max-width: 260px; padding: 7px 11px; border-radius: 10px; background: rgba(28, 28, 28, 0.94); border: 1px solid var(--line); font-size: 13px; line-height: 1.35; pointer-events: none; transform: translate(-50%, -100%); }
+  .skytip[hidden] { display: none; }
+  .skytip b { display: block; font-weight: 600; }
+  .skytip span { color: var(--dim); }
+  .skyswitch { position: absolute; z-index: 1; top: 10px; right: 52px; }
+  .skytools { position: absolute; z-index: 2; right: 12px; bottom: 8px; display: flex; gap: 8px; }
+  .skytools[hidden] { display: none; }
+  .panel.skyview .mapkey { right: 250px; }
+  .mapkey i.known { background: var(--green); }
+  .mapkey i.partial { background: #eab308; }
+  .mapkey i.unknown { background: var(--red); }
+  .mapkey i.untested { background: #8e8e93; }
+  /* The whole window, once the probe is done: the sky lights up star by star, and can be saved. */
+  .reveal { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #000; animation: skyIn .5s ease-out both; }
+  .reveal[hidden] { display: none; }
+  .reveal .sky { position: relative; inset: auto; flex: 1; min-height: 0; }
+  .revealfoot { flex: none; padding: 4px 24px 30px; text-align: center; }
+  .revealfoot b { display: block; font-size: 22px; font-weight: 650; letter-spacing: -.01em; }
+  .revealfoot p { margin: 6px 0 0; font-size: 14.5px; color: var(--dim); }
+  .revealfoot .hudcount:first-child { margin-left: 0; }
+  .revealacts { display: flex; justify-content: center; gap: 10px; margin-top: 18px; }
+  @media (prefers-reduced-motion: reduce) { .sky .star, .sky .halo, .sky .wire, .sky .lbl, .sky .plbl { transition: none; } .sky .star.unlit, .sky .ring.go, .sky .enter, .reveal { animation: none; } }
   /* The map in parts (drawn by drawParts): the big picture first, then one part's ideas. */
   .parts { position: absolute; z-index: 1; top: 64px; left: 0; right: 0; bottom: 34px; display: flex; flex-direction: column; padding: 0 16px; }
   .parts[hidden] { display: none; }
@@ -482,10 +529,26 @@
   <aside class="panel" id="panel" hidden aria-label="Knowledge map">
     <div class="grip" id="grip" title="Drag to resize the map"></div>
     <div class="maphud" id="maphud"></div>
+    <glass-btn class="skyswitch" id="skyToggle" size="sm" tone="quiet" label="Parts"></glass-btn>
     <glass-btn class="panelx" id="panelx" size="sm" tone="quiet" icon="close" title="Close map" aria-label="Close map"></glass-btn>
+    <div class="sky" id="sky" hidden></div>
+    <div class="skytip" id="skytip" hidden></div>
+    <div class="skytools" id="skyTools" hidden><glass-btn id="skyForm" size="sm" tone="quiet" label="Rebuild sky"></glass-btn><glass-btn id="skyFull" size="sm" tone="quiet" label="Full screen"></glass-btn></div>
     <div class="parts" id="parts" hidden></div>
     <div class="mapkey" id="mapkey"></div>
   </aside>
+</div>
+<div class="reveal" id="reveal" hidden role="dialog" aria-label="Your knowledge map">
+  <div class="sky" id="revealSky"></div>
+  <div class="revealfoot">
+    <b id="revealTitle"></b>
+    <p id="revealLine"></p>
+    <div class="revealacts">
+      <glass-btn id="revealSave" tone="white" label="Save picture"></glass-btn>
+      <glass-btn id="revealForm" tone="grey" label="Rebuild sky"></glass-btn>
+      <glass-btn id="revealClose" tone="grey" label="Close"></glass-btn>
+    </div>
+  </div>
 </div>
 
 <!-- Defines <glass-btn>, <glass-card>, <glass-tabs> and <glass-range>. Loaded here, after the
@@ -555,7 +618,7 @@ document.addEventListener('click', event => {
   }
   button.disabled = true
   // A click that the program behind this window cannot handle must never fail silently.
-  post(`/${button.dataset.course}`)
+  post(`/${button.dataset.course}`, { model: chosenModel() })
     .then(response => {
       if (response.status === 404) throw new Error('old')
       if (!response.ok && response.status !== 409) throw new Error('failed')
@@ -812,6 +875,8 @@ function drawPast(item) {
   if (item.isPractice) return drawPracticePast(item)
   if (item.isUpload) return `<div class="past">${item.sources?.length ? `Source material: ${esc(item.sources.join(', '))}` : 'No source material'}</div>`
   if (!item.response) return `<div class="past">${inline(item.question)}</div>`
+  // The probe was skipped: say so in one line, with none of the depths shown as chosen.
+  if (item.isDepth && item.noProbe && item.response.pick === item.noProbe) return '<div class="past">Probe skipped</div>'
   const { pick, confidence, reasoning } = item.response
   const head = item.isGoal ? 'Before we start' : `Question ${item.number}`
   // "I don't know" counts as wrong, so it is red, including in chats saved before that rule.
@@ -913,6 +978,30 @@ function drawConnect() {
   el.hidden = html === ''
 }
 
+// Which Claude writes the course: chosen on the course card and kept for next time. The
+// scoping, the probe and the chat are not affected.
+const MODEL_KEY = 'blackboardlm-course-model'
+let courseModel = null
+try { courseModel = localStorage.getItem(MODEL_KEY) } catch {}
+const MODEL_NOTES = { fable: "Claude's most capable model. It may use up your plan's limit faster.", opus: 'The usual choice.' }
+function chosenModel() {
+  const models = state.courseModels ?? []
+  return models.some(one => one.id === courseModel) ? courseModel : (state.courseModel ?? models[0]?.id ?? null)
+}
+function modelPicker() {
+  const models = state.courseModels ?? []
+  if (models.length < 2) return ''
+  const chosen = chosenModel()
+  return `<div class="ccmodel" role="radiogroup" aria-label="Which Claude writes it">${models.map(one => `<button type="button" role="radio" aria-checked="${one.id === chosen}" class="${one.id === chosen ? 'on' : ''}" data-model="${esc(one.id)}" title="${esc(MODEL_NOTES[one.id] ?? '')}">${esc(one.label)}</button>`).join('')}</div>`
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest?.('[data-model]')
+  if (!button) return
+  courseModel = button.dataset.model
+  try { localStorage.setItem(MODEL_KEY, courseModel) } catch {}
+  drawCourse()
+})
+
 function drawCourse() {
   const el = $('courseCard')
   const course = state.course
@@ -923,8 +1012,11 @@ function drawCourse() {
     const n = course?.chapter ?? 1
     if (!course) {
       // Nothing is written until there is somewhere to save it.
-      if (!state.busy && state.account?.status === 'no') html = card('Probe done', 'Connect to BlackboardLM first, with the button at the top, so your course has somewhere to be saved.')
-      else if (!state.busy) html = card('Probe done', 'Next, Claude writes your course outline and lesson 1 and saves them to BlackboardLM. It takes a few minutes.', '<glass-btn tone="white" data-course="build-course" label="Build my course"></glass-btn>')
+      // With the probe skipped, the same step is named for what happened.
+      const isSkipped = state.items.some(item => item.kind === 'card' && item.isDepth && item.noProbe && item.response?.pick === item.noProbe)
+      const title = isSkipped ? 'Probe skipped' : 'Probe done'
+      if (!state.busy && state.account?.status === 'no') html = card(title, 'Connect to BlackboardLM first, with the button at the top, so your course has somewhere to be saved.')
+      else if (!state.busy) html = card(title, isSkipped ? 'Next, Claude writes your course outline and lesson 1, starting from the very beginning, and saves them to BlackboardLM. It takes a few minutes.' : 'Next, Claude writes your course outline and lesson 1 and saves them to BlackboardLM. It takes a few minutes.', `${modelPicker()}<glass-btn tone="white" data-course="build-course" label="Build my course"></glass-btn>`)
     } else if (course.status === 'writing') {
       html = n === 1
         ? card('Writing your course', 'The outline and lesson 1, drawn for the blackboard. This takes a few minutes.')
@@ -935,13 +1027,13 @@ function drawCourse() {
       html = card('Fixing the board', `BlackboardLM found ${course.problems} thing${course.problems === 1 ? '' : 's'} to fix. Round ${course.tries} of 3.`)
     } else if (course.status === 'ready') {
       const detail = course.note ?? (n === 1 ? 'The outline and lesson 1 are saved to BlackboardLM.' : `Lesson ${n} is saved to BlackboardLM, and your knowledge map is updated.`)
-      const actions = `<glass-btn tone="white" href="${esc(course.url)}" label="Open ${n === 1 ? 'course' : `lesson ${n}`}"></glass-btn>${state.busy ? '' : `<glass-btn tone="grey" data-course="next-chapter" label="Write lesson ${n + 1}"></glass-btn><glass-btn tone="quiet" data-course="rebuild-course" data-sure="Sure? Click again" title="Writes a new course from this probe. The one you have stays on BlackboardLM." label="Rebuild course"></glass-btn>`}`
+      const actions = `<glass-btn tone="white" href="${esc(course.url)}" label="Open ${n === 1 ? 'course' : `lesson ${n}`}"></glass-btn>${state.busy ? '' : `${modelPicker()}<glass-btn tone="grey" data-course="next-chapter" label="Write lesson ${n + 1}"></glass-btn><glass-btn tone="quiet" data-course="rebuild-course" data-sure="Sure? Click again" title="Writes a new course from this probe. The one you have stays on BlackboardLM." label="Rebuild course"></glass-btn>`}`
       html = card(n === 1 ? 'Your course is ready' : `Lesson ${n} is ready`, detail, actions)
     } else {
       isBad = true
       // A failed later chapter leaves the saved course as it was; it can be tried again.
       const retry = course.canResend ? 'send-course' : n > 1 ? 'next-chapter' : 'build-course'
-      html = card(n === 1 ? 'The course was not saved' : `Lesson ${n} was not saved`, course.error ?? 'Something went wrong.', state.busy ? '' : `<glass-btn tone="white" data-course="${retry}" label="${course.canResend ? 'Send again' : 'Try again'}"></glass-btn>`)
+      html = card(n === 1 ? 'The course was not saved' : `Lesson ${n} was not saved`, course.error ?? 'Something went wrong.', state.busy ? '' : `${course.canResend ? '' : modelPicker()}<glass-btn tone="white" data-course="${retry}" label="${course.canResend ? 'Send again' : 'Try again'}"></glass-btn>`)
     }
   }
   el.classList.toggle('bad', isBad)
@@ -1174,9 +1266,26 @@ function buildDepthModal(card) {
         <div class="dlabels" id="depthLabels">${depths.map((depth, i) => `<button type="button" tabindex="-1" style="left:${(i / last) * 100}%">${esc(depth.label)}</button>`).join('')}</div>
         <p class="depthgives" id="depthGives"></p>
       </div>
-      <div class="sfoot"><small>Drag, tap a name, or use the arrow keys</small><glass-btn class="go" id="go" tone="white" label="Send"></glass-btn></div>
+      <div class="sfoot">${card.noProbe ? '<glass-btn class="skip" id="noProbe" size="sm" tone="quiet" label="Skip the probe"></glass-btn><small id="noProbeNote">Not recommended</small>' : '<small>Drag, tap a name, or use the arrow keys</small>'}<glass-btn class="go" id="go" tone="white" label="Send"></glass-btn></div>
     </glass-card>`
   builtFor = card.id
+  // Skip the probe: allowed, not recommended. The first press only says what it costs; the
+  // second sends it. Enter still sends the depth the slider is on.
+  const skip = $('noProbe')
+  if (skip) {
+    let isAsked = false
+    skip.onclick = () => {
+      if (!isAsked) {
+        isAsked = true
+        skip.label = 'Yes, skip it'
+        $('noProbeNote').textContent = 'The course will start from the very beginning and cannot skip what you already know.'
+        return
+      }
+      draft = { cardId: card.id, pick: card.noProbe, confidence: null }
+      refreshSend()
+      send()
+    }
+  }
   const root = $('depth'), range = $('depthRange')
   const labels = [...$('depthLabels').querySelectorAll('button')]
   const replay = (element, name) => { element.classList.remove(name); void element.offsetWidth; element.classList.add(name) }
@@ -1205,6 +1314,8 @@ function buildDepthModal(card) {
   labels.forEach((label, i) => label.addEventListener('click', () => { settle(i); range.focus() }))
   // A digit jumps straight to that stop. It must not reach the page's own digit keys.
   root.addEventListener('keydown', e => {
+    // Enter on the slider sends the depth it is on, as Enter in the box below does.
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); return send() }
     if (!/^[1-9]$/.test(e.key) || Number(e.key) > depths.length) return
     e.preventDefault()
     e.stopPropagation()
@@ -1705,10 +1816,18 @@ function arrowDefs() {
 function drawParts() {
   const graph = state.graph
   const parts = partsOf(graph)
-  $('parts').hidden = parts === null
+  const asSky = parts !== null && skyView === 'sky'
+  $('parts').hidden = parts === null || asSky
+  $('sky').hidden = !asSky
+  $('skyTools').hidden = !asSky
+  $('skyToggle').hidden = parts === null
+  $('skyToggle').label = asSky ? 'Parts' : 'Sky'
+  $('panel').classList.toggle('skyview', asSky)
   drawHud()
   if (parts === null) { P.mark = ''; $('mapkey').innerHTML = ''; return }
   if ($('panel').hidden) return
+  if (asSky) { P.mark = ''; drawSky($('sky'), graph, SKY_PANEL); return drawSkyKey(graph) }
+  $('skytip').hidden = true
   // A different map (another session) opens on its big picture, and so does a map that has just
   // gone from one part to several while Claude writes it.
   const identity = `${state.session ?? ''}|${graph.title ?? ''}`
@@ -1966,6 +2085,478 @@ function drawHud() {
   $('maphud').innerHTML = title + size + counts
 }
 
+
+// --- THE NIGHT SKY. The same map as a picture to look at while answering, and to share. Each
+// idea is a star with its name beside it, and each part a named constellation, in the material's
+// order from the top left. A star the probe has not reached is small and dim. It takes its size
+// and colour when Claude judges an answer (known, partly known, missed), with one ring spreading
+// out from it. Every line is a real connection from the map: straight inside a constellation,
+// a faint curve between two, and brighter once the ideas at both ends are known. The Parts
+// button, top right, swaps it for the map in parts, and the choice is kept.
+const SKY_COLOR = { known: '#30d158', partial: '#eab308', unknown: '#ff6b62', untested: '#8e8e93' }
+const SKY_SIZE = { known: 5.2, partial: 4.2, unknown: 3.4, untested: 2.3 }
+const SKY_GLOW = { known: 0.6, partial: 0.42, unknown: 0.34, untested: 0 }
+const SKY_PANEL = { prefix: 'ps', font: 11.5, pad: { top: 86, right: 34, bottom: 52, left: 34 } }
+const SKY_FULL = { prefix: 'rv', font: 12.5, pad: { top: 64, right: 70, bottom: 30, left: 70 } }
+const SKY_VIEW_KEY = 'blackboardlm-map-view'
+let skyView = 'sky'
+try { if (localStorage.getItem(SKY_VIEW_KEY) === 'parts') skyView = 'parts' } catch {}
+const skyState = node => (isTested(node) ? node.state : 'untested')
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// A steady number from 0 to 1 for a piece of text, so the sky is the same every time it is drawn.
+function skyHash(text) {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return ((h >>> 0) % 100000) / 100000
+}
+
+// Where everything goes. The parts take the cells of a grid in reading order (a short last row
+// is centred), each nudged a little off its centre. Inside a part the ideas wind outward in a
+// spiral, in the map's order, stretched to fill a wide or tall cell.
+function skyLayout(graph, width, height, pad) {
+  const parts = partsOf(graph) ?? []
+  const w = Math.max(40, width - pad.left - pad.right), h = Math.max(40, height - pad.top - pad.bottom)
+  const n = parts.length
+  const cols = Math.max(1, Math.min(n, Math.round(Math.sqrt((n * w) / h))))
+  const rows = Math.ceil(n / cols)
+  const cw = w / cols, ch = h / rows
+  const unit = Math.max(0.85, Math.min(2.6, Math.min(cw, ch) / 190))
+  const at = new Map()
+  const groups = []
+  parts.forEach((part, i) => {
+    const row = Math.floor(i / cols), col = i % cols
+    const inRow = row === rows - 1 ? n - row * cols : cols
+    const cx = pad.left + ((cols - inRow) * cw) / 2 + (col + 0.5) * cw + (skyHash(`x${part.id}${i}`) - 0.5) * cw * 0.1
+    const cy = pad.top + (row + 0.5) * ch + (skyHash(`y${part.id}${i}`) - 0.5) * ch * 0.1
+    const reach = Math.min(cw, ch) * 0.33
+    const sx = Math.min(1.7, Math.max(1, cw / ch)), sy = Math.min(1.7, Math.max(1, ch / cw))
+    const turn = skyHash(`t${part.id}`) * Math.PI * 2
+    const ideas = graph.nodes.filter(node => partOf(node, parts) === part.id)
+    let top = cy
+    ideas.forEach((node, j) => {
+      const angle = turn + j * 2.39996
+      const r = reach * Math.sqrt((j + 0.7) / (ideas.length + 0.4))
+      const size = (1 + ((node.importance ?? 2) - 2) * 0.16 + (node.keystone ? 0.22 : 0)) * unit
+      const y = cy + Math.sin(angle) * r * sy
+      top = Math.min(top, y - SKY_SIZE.known * size)
+      at.set(node.id, { x: cx + Math.cos(angle) * r * sx, y, part: part.id, size, cx, cy })
+    })
+    if (ideas.length) groups.push({ id: part.id, name: n > 1 ? part.name ?? '' : '', x: cx, top })
+  })
+  // Faint dust behind the stars. It is decoration only, far smaller than any idea.
+  const dust = Array.from({ length: Math.round(Math.min(160, (width * height) / 9000)) }, (_, i) => ({ x: skyHash(`dx${i}`) * width, y: skyHash(`dy${i}`) * height, r: 0.45 + skyHash(`dr${i}`) * 0.6, o: 0.1 + skyHash(`do${i}`) * 0.22 }))
+  // A line inside a constellation is straight. One between two constellations bows a little, so
+  // several of them crossing the sky do not lie on top of each other.
+  const lines = graph.edges.filter(edge => at.has(edge.from) && at.has(edge.to) && edge.from !== edge.to).map(edge => {
+    const a = at.get(edge.from), b = at.get(edge.to), inside = a.part === b.part
+    const bow = inside ? 0 : (skyHash(`b${edge.from}>${edge.to}`) < 0.5 ? -1 : 1) * 0.13
+    return { edge, a, b, inside, c: { x: (a.x + b.x) / 2 - (b.y - a.y) * bow, y: (a.y + b.y) / 2 + (b.x - a.x) * bow } }
+  })
+  return { at, groups, dust, lines, unit }
+}
+
+// The names. Each goes beside its star, on the side facing away from the middle of its
+// constellation, or under or over it when that side is taken. A name that fits nowhere without
+// covering a star or another name is left off (it still shows under the pointer). The ideas
+// everything rests on are placed first, so they are the ones that keep their names.
+function skyLabels(graph, layout, width, height, font) {
+  const CHAR = font * 0.56, HIGH = font * 1.2
+  const taken = [...layout.at.values()].map(place => {
+    const r = SKY_SIZE.known * place.size + 2
+    return [place.x - r, place.y - r, place.x + r, place.y + r]
+  })
+  const free = box => box[0] >= 4 && box[2] <= width - 4 && box[1] >= 4 && box[3] <= height - 4 && !taken.some(o => box[0] < o[2] + 3 && box[2] > o[0] - 3 && box[1] < o[3] + 2 && box[3] > o[1] - 2)
+  const clip = text => (text.length > 28 ? `${text.slice(0, 27).trimEnd()}…` : text)
+  const out = { parts: [], ideas: new Map() }
+  for (const group of layout.groups) {
+    if (!group.name) continue
+    const text = clip(String(group.name)), w = text.length * CHAR * 1.12
+    const x = Math.max(6 + w / 2, Math.min(width - 6 - w / 2, group.x))
+    const box = [x - w / 2, group.top - 14 - HIGH * 1.1, x + w / 2, group.top - 14]
+    if (!free(box)) continue
+    taken.push(box)
+    out.parts.push({ id: group.id, text, x, y: box[3] - font * 0.3 })
+  }
+  const rank = node => (node.keystone ? 10 : 0) + (node.importance ?? 2)
+  for (const node of graph.nodes.filter(node => layout.at.has(node.id)).sort((a, b) => rank(b) - rank(a))) {
+    const { x, y, cx, size } = layout.at.get(node.id)
+    const text = clip(String(node.name ?? '')), w = text.length * CHAR, r = SKY_SIZE.known * size + 5
+    if (!text) continue
+    const sides = {
+      right: { box: [x + r, y - HIGH / 2, x + r + w, y + HIGH / 2], anchor: 'start', x: x + r, y: y + font * 0.34 },
+      left: { box: [x - r - w, y - HIGH / 2, x - r, y + HIGH / 2], anchor: 'end', x: x - r, y: y + font * 0.34 },
+      below: { box: [x - w / 2, y + r + 1, x + w / 2, y + r + 1 + HIGH], anchor: 'middle', x, y: y + r + 1 + font },
+      above: { box: [x - w / 2, y - r - 1 - HIGH, x + w / 2, y - r - 1], anchor: 'middle', x, y: y - r - 1 - font * 0.28 },
+    }
+    const side = (x >= cx ? ['right', 'below', 'above', 'left'] : ['left', 'below', 'above', 'right']).map(name => sides[name]).find(option => free(option.box))
+    if (!side) continue
+    taken.push(side.box)
+    out.ideas.set(node.id, { text, x: side.x, y: side.y, anchor: side.anchor })
+  }
+  return out
+}
+
+// How bright a line is: brighter once both of its ideas are known, fainter between two
+// constellations than inside one, and red where the learner holds it the wrong way round.
+function skyLine(line, states) {
+  const lit = states.get(line.edge.from) === 'known' && states.get(line.edge.to) === 'known'
+  if (line.edge.held === 'wrong' && states.get(line.edge.from) !== 'untested' && states.get(line.edge.to) !== 'untested') return { color: '#ff6b62', opacity: 0.5 }
+  return { color: '#fff', opacity: line.inside ? (lit ? 0.62 : 0.24) : lit ? 0.3 : 0.11 }
+}
+
+// One sky per place it is drawn (the panel, the full window), each with what it last drew.
+const skies = new Map()
+function skyOf(root) {
+  if (!skies.has(root)) skies.set(root, { mark: '', identity: '', seen: new Set(), states: new Map(), layout: null, frame: 0 })
+  return skies.get(root)
+}
+
+function drawSky(root, graph, look) {
+  const sky = skyOf(root)
+  const width = root.clientWidth, height = root.clientHeight
+  if (width < 80 || height < 80) return
+  const identity = `${state.session ?? ''}|${graph.title ?? ''}`
+  if (identity !== sky.identity) Object.assign(sky, { identity, seen: new Set(), states: new Map(), mark: '' })
+  const parts = partsOf(graph) ?? []
+  const mark = JSON.stringify([width, height, parts.map(part => [part.id, part.name]), graph.nodes.map(node => [node.id, node.name, node.part, node.importance, node.keystone]), graph.edges.map(edge => [edge.from, edge.to])])
+  if (mark !== sky.mark) {
+    cancelAnimationFrame(sky.frame)
+    sky.mark = mark
+    sky.layout = skyLayout(graph, width, height, look.pad)
+    const { at, dust, lines } = sky.layout
+    const labels = skyLabels(graph, sky.layout, width, height, look.font)
+    const n = v => v.toFixed(1)
+    const glow = Object.entries(SKY_COLOR).map(([name, color]) => `<radialGradient id="${look.prefix}-${name}"><stop offset="0" stop-color="${color}" stop-opacity="0.55"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`).join('')
+    const stars = graph.nodes.filter(node => at.has(node.id)).map((node, i) => {
+      const { x, y } = at.get(node.id), id = esc(node.id), label = labels.ideas.get(node.id)
+      const isNew = !sky.seen.has(node.id)
+      const name = label ? `<text class="lbl" data-lbl="${id}" x="${n(label.x)}" y="${n(label.y)}" text-anchor="${label.anchor}" style="font-size: ${look.font}px">${esc(label.text)}</text>` : ''
+      return `<g class="${isNew ? 'enter' : ''}" data-g="${id}" style="animation-delay: ${isNew ? Math.min(i * 30, 900) : 0}ms"><circle class="halo" data-halo="${id}" cx="${n(x)}" cy="${n(y)}" r="0"/><circle class="ring" data-ring="${id}" cx="${n(x)}" cy="${n(y)}" r="4"/><circle class="star" data-star="${id}" cx="${n(x)}" cy="${n(y)}" r="0"/>${name}<circle class="hit" data-node="${id}" cx="${n(x)}" cy="${n(y)}" r="13"/></g>`
+    }).join('')
+    const wires = lines.map((line, i) => `<path class="wire" data-wire="${i}" pathLength="1" d="M${n(line.a.x)} ${n(line.a.y)}${line.inside ? `L${n(line.b.x)} ${n(line.b.y)}` : `Q${n(line.c.x)} ${n(line.c.y)} ${n(line.b.x)} ${n(line.b.y)}`}" stroke="#fff" stroke-opacity="0" stroke-width="1"/>`).join('')
+    const names = labels.parts.map(label => `<text class="plbl" data-plbl="${esc(label.id)}" x="${n(label.x)}" y="${n(label.y)}" text-anchor="middle" style="font-size: ${look.font + 1}px">${esc(label.text)}</text>`).join('')
+    root.innerHTML = `<svg viewBox="0 0 ${width} ${height}" aria-hidden="true"><defs>${glow}</defs>${dust.map(d => `<circle cx="${n(d.x)}" cy="${n(d.y)}" r="${d.r.toFixed(2)}" fill="#fff" opacity="${d.o.toFixed(2)}"/>`).join('')}${wires}${names}${stars}</svg>`
+    graph.nodes.forEach(node => sky.seen.add(node.id))
+    // A sky drawn afresh (a new size, or a new idea) shows every star as it is, with no rings.
+    sky.states = new Map()
+  }
+  const states = new Map(graph.nodes.map(node => [node.id, skyState(node)]))
+  const { at, lines } = sky.layout
+  for (const node of graph.nodes) {
+    const place = at.get(node.id)
+    if (!place) continue
+    const now = states.get(node.id), before = sky.states.get(node.id)
+    if (now === before) continue
+    const id = CSS.escape(node.id)
+    const star = root.querySelector(`[data-star="${id}"]`), halo = root.querySelector(`[data-halo="${id}"]`), ring = root.querySelector(`[data-ring="${id}"]`)
+    if (!star) continue
+    const r = SKY_SIZE[now] * place.size
+    star.setAttribute('r', r.toFixed(2))
+    star.setAttribute('fill', SKY_COLOR[now])
+    star.classList.toggle('unlit', now === 'untested')
+    root.querySelector(`[data-lbl="${id}"]`)?.classList.toggle('faint', now === 'untested')
+    halo.setAttribute('r', now === 'untested' ? '0' : (r * 4.4).toFixed(1))
+    halo.setAttribute('fill', `url(#${look.prefix}-${now})`)
+    halo.setAttribute('opacity', String(SKY_GLOW[now]))
+    // The ring: only for a star that was already on screen and has just been judged.
+    if (before !== undefined && now !== 'untested' && !calm()) {
+      ring.setAttribute('stroke', SKY_COLOR[now])
+      ring.classList.remove('go')
+      void ring.getBoundingClientRect()
+      ring.classList.add('go')
+    }
+  }
+  lines.forEach((line, i) => {
+    const wire = root.querySelector(`[data-wire="${i}"]`), tone = skyLine(line, states)
+    if (!wire) return
+    wire.setAttribute('stroke', tone.color)
+    wire.setAttribute('stroke-opacity', String(tone.opacity))
+  })
+  sky.states = states
+}
+
+// REBUILD SKY: the sky forms out of nothing. For the look of it only; the map does not change.
+// The stars come out of the middle one after another, in the map's order, each turning slowly
+// around the middle as it drifts out to its place. A star's name appears as it arrives, a line
+// is drawn once the stars at both of its ends are there, and a constellation's name comes last.
+function formSky(root, graph, look) {
+  const sky = skyOf(root)
+  cancelAnimationFrame(sky.frame)
+  sky.mark = ''
+  drawSky(root, graph, look)
+  const svg = root.querySelector('svg')
+  if (calm() || !svg || !sky.layout) return
+  const { at, lines } = sky.layout
+  const width = root.clientWidth, height = root.clientHeight
+  const cx = look.pad.left + (width - look.pad.left - look.pad.right) / 2, cy = look.pad.top + (height - look.pad.top - look.pad.bottom) / 2
+  const DRIFT = 2600, TURN = 3.6
+  const ids = graph.nodes.filter(node => at.has(node.id)).map(node => node.id)
+  const gap = Math.min(90, 2400 / Math.max(1, ids.length))
+  const arrive = new Map()
+  const stars = ids.map((id, i) => {
+    const place = at.get(id), g = svg.querySelector(`[data-g="${CSS.escape(id)}"]`)
+    arrive.set(id, i * gap + DRIFT)
+    g.classList.remove('enter')
+    g.classList.add('wait')
+    g.style.opacity = '0'
+    return { g, place, start: i * gap, far: Math.hypot(place.x - cx, place.y - cy), angle: Math.atan2(place.y - cy, place.x - cx), there: false }
+  })
+  // Nothing is drawn yet: each line is wound back to its start, and the names are hidden.
+  const wires = lines.map((line, i) => {
+    const el = svg.querySelector(`[data-wire="${i}"]`)
+    el.style.transition = 'none'
+    el.style.strokeDashoffset = '1'
+    return { el, at: Math.max(arrive.get(line.edge.from), arrive.get(line.edge.to)) + 120, drawn: false }
+  })
+  const names = [...svg.querySelectorAll('.plbl')].map(el => {
+    el.classList.add('wait')
+    const last = Math.max(0, ...graph.nodes.filter(node => at.get(node.id)?.part === el.dataset.plbl).map(node => arrive.get(node.id)))
+    return { el, at: last + 250, shown: false }
+  })
+  void svg.getBoundingClientRect()
+  for (const wire of wires) wire.el.style.transition = ''
+  const end = Math.max(0, ...wires.map(wire => wire.at), ...names.map(name => name.at), ...arrive.values()) + 1100
+  const began = performance.now()
+  const step = now => {
+    // The sky was drawn again under us (the window was resized, or the map grew): it is whole.
+    if (root.querySelector('svg') !== svg) return
+    const t = now - began
+    for (const star of stars) {
+      if (star.there) continue
+      const p = Math.max(0, Math.min(1, (t - star.start) / DRIFT))
+      if (p >= 1) {
+        star.there = true
+        star.g.style.transform = ''
+        star.g.style.opacity = ''
+        star.g.classList.remove('wait')
+        continue
+      }
+      const eased = 1 - (1 - p) ** 3
+      const far = star.far * eased, angle = star.angle - (1 - eased) * TURN
+      star.g.style.transform = `translate(${(cx + Math.cos(angle) * far - star.place.x).toFixed(1)}px, ${(cy + Math.sin(angle) * far - star.place.y).toFixed(1)}px)`
+      star.g.style.opacity = String(Math.min(1, p * 5))
+    }
+    for (const wire of wires) if (!wire.drawn && t >= wire.at) { wire.drawn = true; wire.el.style.strokeDashoffset = '' }
+    for (const name of names) if (!name.shown && t >= name.at) { name.shown = true; name.el.classList.remove('wait') }
+    if (t < end) sky.frame = requestAnimationFrame(step)
+  }
+  sky.frame = requestAnimationFrame(step)
+}
+
+// Stops whatever a sky is playing (it is being closed) and lets it be drawn afresh next time.
+function settleSky(root) {
+  const sky = skyOf(root)
+  cancelAnimationFrame(sky.frame)
+  sky.mark = ''
+}
+
+function skyCounts(graph) {
+  const tally = name => graph.nodes.filter(node => skyState(node) === name).length
+  return { known: tally('known'), partial: tally('partial'), unknown: tally('unknown'), untested: tally('untested'), total: graph.nodes.length }
+}
+
+// Under the sky: what the four kinds of star mean, and nothing else.
+function drawSkyKey(graph) {
+  const counts = skyCounts(graph)
+  const words = { known: 'Known', partial: 'Partly known', unknown: 'Missed', untested: 'Not asked yet' }
+  $('mapkey').innerHTML = Object.keys(words).filter(name => counts[name] > 0 || name === 'untested').map(name => `<span><i class="${name}"></i>${words[name]}</span>`).join('')
+}
+
+// Under the pointer: an idea's full name, its part and where the learner stands on it.
+function skyTip(root, tip) {
+  root.addEventListener('pointermove', e => {
+    const hit = e.target.closest?.('[data-node]')
+    const graph = state.graph
+    const node = hit && graph?.nodes.find(n => n.id === hit.dataset.node)
+    if (!node) { tip.hidden = true; return }
+    const parts = partsOf(graph) ?? []
+    const part = parts.find(p => p.id === partOf(node, parts))
+    const box = root.getBoundingClientRect(), star = hit.getBoundingClientRect()
+    tip.innerHTML = `<b>${esc(node.name)}</b><span>${esc(STATE_WORDS[skyState(node)])}${part?.name && parts.length > 1 ? ` · ${esc(part.name)}` : ''}</span>`
+    tip.hidden = false
+    const x = Math.max(136, Math.min(box.width - 136, star.left + star.width / 2 - box.left))
+    tip.style.left = `${x + root.offsetLeft}px`
+    tip.style.top = `${Math.max(46, star.top - box.top - 4) + root.offsetTop}px`
+  })
+  root.addEventListener('pointerleave', () => { tip.hidden = true })
+}
+skyTip($('sky'), $('skytip'))
+
+$('skyToggle').onclick = () => {
+  skyView = skyView === 'sky' ? 'parts' : 'sky'
+  try { localStorage.setItem(SKY_VIEW_KEY, skyView) } catch {}
+  P.mark = ''
+  drawParts()
+}
+
+// THE FULL WINDOW. It opens by itself once, at the moment the probe ends, and from the Full
+// screen button at any time. With replay, the sky forms from nothing.
+function openReveal(replay) {
+  const graph = state.graph
+  if (!graph?.nodes?.length) return
+  const counts = skyCounts(graph)
+  $('revealTitle').textContent = graph.title ?? 'Your knowledge map'
+  const count = (name, word) => (counts[name] ? `<span class="hudcount"><i class="${name}"></i>${counts[name]} ${word}</span>` : '')
+  $('revealLine').innerHTML = counts.total === counts.untested ? `${counts.total} ideas, none asked about yet` : count('known', 'known') + count('partial', 'partly') + count('unknown', 'missed') + (counts.untested ? `<span class="hudcount">${counts.untested} not asked yet</span>` : '')
+  $('reveal').hidden = false
+  $('skytip').hidden = true
+  const root = $('revealSky')
+  settleSky(root)
+  if (replay) formSky(root, graph, SKY_FULL)
+  else drawSky(root, graph, SKY_FULL)
+}
+function closeReveal() {
+  settleSky($('revealSky'))
+  $('reveal').hidden = true
+}
+$('skyFull').onclick = () => openReveal(true)
+$('skyForm').onclick = () => { if (state.graph) formSky($('sky'), state.graph, SKY_PANEL) }
+$('revealForm').onclick = () => { if (state.graph) formSky($('revealSky'), state.graph, SKY_FULL) }
+$('revealClose').onclick = closeReveal
+$('revealSave').onclick = () => savePicture(state.graph)
+// Enter and Escape both close it, before any other key handler sees them.
+addEventListener('keydown', e => {
+  if ($('reveal').hidden || (e.key !== 'Enter' && e.key !== 'Escape')) return
+  e.preventDefault()
+  e.stopPropagation()
+  closeReveal()
+}, true)
+addEventListener('resize', () => { if (!$('reveal').hidden && state.graph) drawSky($('revealSky'), state.graph, SKY_FULL) })
+
+// The probe has just ended in this window (not: a finished session was opened), so show the sky.
+let stageSeen = null, stageSession = null
+function watchStage(isFresh) {
+  const stage = state.stage ?? 'scope', session = state.session ?? null
+  if (!isFresh && session === stageSession && stageSeen === 'probe' && stage === 'lesson' && state.mode !== 'practice' && state.graph?.nodes?.some(isTested)) openReveal(true)
+  stageSeen = stage
+  stageSession = session
+}
+
+// SAVE PICTURE. A tall picture (1080 by 1920, the shape of a phone screen) of the sky as it
+// stands, names and lines included, with the course's title and the counts under it. It is drawn
+// here, on this computer, and saved to the Downloads folder: nothing is sent anywhere.
+function savePicture(graph) {
+  if (!graph?.nodes?.length) return
+  const W = 1080, H = 1920, FONT = 25
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const g = canvas.getContext('2d')
+  const font = (weight, size) => `${weight} ${size}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`
+  g.fillStyle = '#000'
+  g.fillRect(0, 0, W, H)
+  const wash = g.createRadialGradient(W / 2, -120, 0, W / 2, -120, 1100)
+  wash.addColorStop(0, 'rgba(255, 255, 255, 0.13)')
+  wash.addColorStop(1, 'rgba(255, 255, 255, 0)')
+  g.fillStyle = wash
+  g.fillRect(0, 0, W, H)
+  const SKY_H = H - 470
+  const layout = skyLayout(graph, W, SKY_H, { top: 170, right: 100, bottom: 40, left: 100 })
+  const { at, dust, lines } = layout
+  const labels = skyLabels(graph, layout, W, SKY_H, FONT)
+  const states = new Map(graph.nodes.map(node => [node.id, skyState(node)]))
+  for (const d of dust) {
+    g.globalAlpha = d.o
+    g.fillStyle = '#fff'
+    g.beginPath()
+    g.arc(d.x, d.y * (H / SKY_H), d.r * 1.8, 0, Math.PI * 2)
+    g.fill()
+  }
+  g.lineWidth = 2
+  for (const line of lines) {
+    const tone = skyLine(line, states)
+    g.globalAlpha = tone.opacity
+    g.strokeStyle = tone.color
+    g.beginPath()
+    g.moveTo(line.a.x, line.a.y)
+    if (line.inside) g.lineTo(line.b.x, line.b.y)
+    else g.quadraticCurveTo(line.c.x, line.c.y, line.b.x, line.b.y)
+    g.stroke()
+  }
+  for (const node of graph.nodes) {
+    const place = at.get(node.id)
+    if (!place) continue
+    const now = states.get(node.id), r = SKY_SIZE[now] * place.size
+    if (now !== 'untested') {
+      const halo = g.createRadialGradient(place.x, place.y, 0, place.x, place.y, r * 4.4)
+      halo.addColorStop(0, `${SKY_COLOR[now]}8c`)
+      halo.addColorStop(1, `${SKY_COLOR[now]}00`)
+      g.globalAlpha = SKY_GLOW[now]
+      g.fillStyle = halo
+      g.beginPath()
+      g.arc(place.x, place.y, r * 4.4, 0, Math.PI * 2)
+      g.fill()
+    }
+    g.globalAlpha = now === 'untested' ? 0.75 : 1
+    g.fillStyle = SKY_COLOR[now]
+    g.beginPath()
+    g.arc(place.x, place.y, r, 0, Math.PI * 2)
+    g.fill()
+  }
+  g.globalAlpha = 1
+  g.textBaseline = 'alphabetic'
+  g.font = font(500, FONT)
+  for (const [id, label] of labels.ideas) {
+    g.textAlign = { start: 'left', end: 'right', middle: 'center' }[label.anchor]
+    g.fillStyle = states.get(id) === 'untested' ? 'rgba(255, 255, 255, 0.4)' : 'rgba(255, 255, 255, 0.78)'
+    g.fillText(label.text, label.x, label.y)
+  }
+  g.font = font(600, FONT + 3)
+  g.textAlign = 'center'
+  g.fillStyle = 'rgba(255, 255, 255, 0.52)'
+  for (const label of labels.parts) g.fillText(label.text, label.x, label.y)
+  // The title, on up to three lines.
+  g.font = font(600, 60)
+  g.fillStyle = '#fff'
+  const rows = []
+  for (const word of String(graph.title ?? 'My knowledge map').split(/\s+/)) {
+    const last = rows.at(-1)
+    if (last !== undefined && g.measureText(`${last} ${word}`).width <= W - 180) rows[rows.length - 1] = `${last} ${word}`
+    else rows.push(word)
+  }
+  const title = rows.slice(0, 3)
+  if (rows.length > 3) title[2] = `${title[2]}…`
+  let y = H - 400
+  for (const row of title) { g.fillText(row, W / 2, y); y += 74 }
+  // The counts, each with its dot.
+  const counts = skyCounts(graph)
+  const items = [['known', 'known'], ['partial', 'partly'], ['unknown', 'missed']].filter(([name]) => counts[name]).map(([name, word]) => ({ color: SKY_COLOR[name], text: `${counts[name]} ${word}` }))
+  if (counts.untested) items.push({ color: SKY_COLOR.untested, text: `${counts.untested} to go` })
+  g.font = font(500, 36)
+  g.textAlign = 'left'
+  const DOT = 34, GAP = 44
+  const total = items.reduce((sum, item) => sum + DOT + g.measureText(item.text).width, 0) + GAP * (items.length - 1)
+  let x = (W - total) / 2
+  y += 4
+  for (const item of items) {
+    g.fillStyle = item.color
+    g.beginPath()
+    g.arc(x + 10, y - 12, 10, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = '#d0d0d0'
+    g.fillText(item.text, x + DOT, y)
+    x += DOT + g.measureText(item.text).width + GAP
+  }
+  g.textAlign = 'center'
+  g.font = font(500, 30)
+  g.fillStyle = '#707070'
+  g.fillText('My knowledge map · blackboardlm.com', W / 2, H - 90)
+  canvas.toBlob(blob => {
+    if (!blob) return
+    const link = document.createElement('a')
+    const name = String(graph.slug ?? graph.title ?? 'knowledge-map').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'knowledge-map'
+    link.href = URL.createObjectURL(blob)
+    link.download = `${name}-sky.png`
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(link.href), 4000)
+    $('revealSave').label = 'Saved to Downloads'
+    setTimeout(() => { $('revealSave').label = 'Save picture' }, 2600)
+  }, 'image/png')
+}
+
 $('parts').addEventListener('click', e => {
   const go = e.target.closest('[data-go]')
   if (go) return openPart(go.dataset.go || null)
@@ -2141,6 +2732,7 @@ function takeState(next) {
   if (isFirstState || isOpened || !hasMap) mapOpened = hasMap
   else if (!mapOpened && innerWidth >= 760) { mapOpened = true; setPanel(true) }
   drawParts()
+  watchStage(isFirstState || isOpened)
   if (isFirstState) { isFirstState = false; requestAnimationFrame(() => log.classList.add('settled')) }
   placeStartTopic()
 }

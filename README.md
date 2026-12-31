@@ -12,6 +12,8 @@ Add a topic to have it waiting in the box on the home screen: `/blackboardlm-lea
 
 In a session, **← Home** (top left) goes back to the home screen. The session is saved and reopens from Recent.
 
+Before the probe, a slider asks how deeply to probe. Under it is **Skip the probe**, marked not recommended: press it twice (the second press confirms). Claude still reads the material and draws the map, asks nothing, and the course starts from the very beginning, since nothing is known about what you already understand.
+
 There is nothing to stop. The server saves the session and turns itself off 5 minutes after the last window closes, once Claude has finished writing. Set `BLACKBOARDLM_IDLE_EXIT_MS` to change the wait. Run by hand (`node app/server.mjs`), it stays up until Ctrl+C.
 
 The window is at http://localhost:4318. The original app uses 4317, so both can run at once.
@@ -23,8 +25,11 @@ the window all the same, with the file attached, before any model sees the messa
 
 ## The map
 
-The map panel shows one map. It fills in while Claude writes it, and the same map takes your colours as you answer.
+The map panel shows one map, in two looks. It opens as the night sky; the Parts button, top right, swaps to the map in parts, and the choice is kept. Both fill in while Claude writes the map, and both take your colours as you answer.
 
+- **The night sky.** A picture to look at while you answer, and to share. Each idea is a star with its name beside it, and each part a named constellation, in the material's order from the top left. A star the probe has not reached is small and dim; when Claude judges an answer it takes its size and colour, with one ring spreading out from it. Every line is a real connection from the map: straight inside a constellation, a faint curve between two, and brighter once both ideas are known. A name that would cover a star or another name is left off and shows under the pointer instead.
+- **Rebuild sky.** For the look of it only: the sky forms out of nothing. The stars come out of the middle one after another, each turning slowly around it as it drifts to its place; a name appears as its star arrives, and a line is drawn once both of its stars are there. Nothing about the map changes.
+- **Full screen and Save picture.** When the probe ends the sky fills the window once and forms the same way (the Full screen button replays it any time). Save picture writes a 1080 by 1920 PNG, with the names, the title and the counts, to the Downloads folder. It is drawn on this computer; nothing is sent anywhere.
 - **The big picture.** Claude splits the material into 3 to 7 parts, in its own order, each with one sentence and where it is in the source (a section or pages). The parts are glass cards; reading them in order tells the whole subject.
 - **One part opened.** Its ideas are laid out from foundations on the left to what is built from them on the right. Every line has a kind (built from, a version of, easy to mix up, an example or picture) and a sentence saying how the two ideas connect. Click an idea or a line to read it. Buttons at the bottom jump to the parts this one links to.
 - **Your colours.** An idea the probe has tested turns green (known), yellow (partly known) or red (missed); untested ideas stay plain. Each part card gets a bar of its colours, and the line at the top counts them. A line you hold the wrong way turns red, with your wrong rule in the idea's card; one whose two ideas you have but have not joined is dotted.
@@ -145,15 +150,17 @@ again.
 
 A course is a list of lessons, one per part of the map, and **a lesson is two to four short
 blackboard videos, one idea each** (the format of the chapter 3 test videos at
-`/board-test/rl3` on the site). Every video has four chapters: *The idea* (taught in chalk, one
-small thing per step), *Watch one* (a problem card is put up and solved), *Your turn* (a new
-card; the video stops and the learner solves it with the pen) and *One more* (a harder card,
-another stop). After each "your turn" the player asks **Did you get it?**; that answer is what
-the next lesson is written from. `app/video-guide.md` is the guide Claude follows, with the
+`/board-test/rl3` on the site). Every video has three chapters: *The idea* (about a minute and a
+half: a hook, the thing shown happening on the board, a short explanation, one line), *Watch one* (a problem card is put up and solved) and *Your turn* (a new
+card, a simple extension of the one just solved; the video stops and the learner solves it with
+the pen). At that stop the learner can press **Submit**: the site checks a picture of their board
+against the teacher's solution, and a right answer goes green and lets them finish the video
+there. If they just press play, the teacher solves it and the player asks **Did you get it?**.
+Either way, that answer is what the next lesson is written from. `app/video-guide.md` is the guide Claude follows, with the
 exact format: plain board moves plus card moves that name a part of a card ("ring cell 1, 2",
 "write on answer line 0") instead of a position. `app/videos.mjs` reads lessons of videos back.
 
-When the probe ends, the window shows a **Build my course** card. Clicking it:
+When the probe ends, the window shows a **Build my course** card. Beside the button is a choice of which Claude writes the course: **Opus** (the usual one) or **Fable**. It is remembered, and it applies to later lessons and to a rebuild too. The scoping, the probe and the chat always run on the usual model (`PROBE_MODEL`, `opus` unless set). To change model, the window closes its Claude process and starts one on the chosen model that resumes the same conversation. Clicking the button:
 
 1. Asks the same Claude that ran the probe (your credits) to write `course/outline.json` (every
    planned lesson, with the titles of its videos) and `course/chapter-1.json` (lesson 1's

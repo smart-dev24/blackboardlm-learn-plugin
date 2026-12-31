@@ -5,6 +5,25 @@
 /** A lesson of videos is a list of objects with "steps"; an older board lesson is a list of steps. */
 export const isVideoLesson = lesson => Array.isArray(lesson) && lesson.length > 0 && Array.isArray(lesson[0]?.steps)
 
+// Wording the guide rules out, which the site's own check does not look for. After a problem is
+// solved the teacher must not tack on a warning ("The trap is ...", "A common mistake is ..."):
+// a slip is named at the step of the working where it would happen. Only these set phrases are
+// matched, so a lesson about an ion trap or a TRAP instruction is left alone.
+const WARNING = /\bthe trap(?: here)? (?:is|would be)\b|\b(?:a|the|one) (?:common|usual|classic) (?:mistake|trap|slip|error)\b/i
+
+/** What to fix in a lesson's wording, one line each, counting videos and steps from 1. Empty when it is fine. */
+export function wordingProblems(lesson) {
+  if (!isVideoLesson(lesson)) return []
+  const problems = []
+  lesson.forEach((video, v) => {
+    ;(video.steps ?? []).forEach((step, s) => {
+      const found = [step?.say, step?.speak].map(text => (typeof text === 'string' ? text.match(WARNING) : null)).find(Boolean)
+      if (found) problems.push(`Video ${v + 1}, step ${s + 1} says "${found[0]}". Never add a warning after a problem is solved, and never say "the trap is" or "a common mistake is". If the slip matters, say it at the step of the working where it would happen, as part of doing that step; otherwise cut this step, and anything in its "do" with it.`)
+    })
+  })
+  return problems
+}
+
 /** The video and step a step number names, when the steps of all the videos are counted in a row. */
 function unflat(videos, flat) {
   let left = flat

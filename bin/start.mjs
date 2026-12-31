@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeF
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { SITE } from '../app/site.mjs'
 
 const PORT = Number(process.env.BLACKBOARDLM_PORT ?? 4318)
 const ADDRESS = `http://localhost:${PORT}`
@@ -184,6 +185,8 @@ if (signInBefore === 'signed-out') {
 // A server left running from before the plugin was updated still has the old program in memory,
 // so the window would open onto features that are not there. If the one that is up is not this
 // build, it is replaced: asked to save and quit, or stopped if it is too old to be asked.
+// The same goes for one started before the site was changed in ~/.blackboardlm/config.json: it
+// read the site once, when it started, and would keep sending courses to the old one.
 const STAMP = [SERVER, fileURLToPath(new URL('./figures.mjs', import.meta.url))].map(file => Math.round(statSync(file).mtimeMs)).join('-')
 async function replaceIfOutdated() {
   let running = null
@@ -193,7 +196,7 @@ async function replaceIfOutdated() {
   } catch {
     return 'current'
   }
-  if (running.stamp === STAMP) return 'current'
+  if (running.stamp === STAMP && (running.site ?? SITE) === SITE) return 'current'
   if (running.busy) return 'busy'
   if (!running.legacy) {
     await fetch(`http://127.0.0.1:${PORT}/quit`, { method: 'POST', headers: { origin: ADDRESS, 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(3000) }).catch(() => {})
